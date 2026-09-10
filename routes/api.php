@@ -1,16 +1,19 @@
 <?php
 
-use App\Http\Middleware\CheckTokenVersion;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Middleware\CheckTokenVersion;
+use Illuminate\Support\Facades\Route;
 
-Route::post('/login', [AuthController::class, 'login']);
-Route::post('/refresh', [AuthController::class, 'refresh']);
-Route::post('/forgot', [AuthController::class, 'forgot']);
+Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/auth/refresh', [AuthController::class, 'refresh']);
+Route::post('/auth/forgot-password', [AuthController::class, 'forgot']);
+Route::get('/auth/reset-password/{token}', [AuthController::class, 'showResetForm'])
+    ->name('password.reset');
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 
-Route::middleware('auth:api')->group(function() {
-    Route::middleware([CheckTokenVersion::class])->group(function() {
-        Route::post('/logout', [AuthController::class, 'logout']);
+Route::middleware('auth:api')->group(function () {
+    Route::middleware([CheckTokenVersion::class])->group(function () {
+        Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::get('/auth/me', [AuthController::class, 'me']);
     });
 });
