@@ -22,16 +22,20 @@ class CheckTokenVersion
             $payload = $token->getPayload();
             $user = auth()->user();
 
-            if ($payload->get('token_version' !== $user->token_version)) {
+            if ((int) $payload->get('token_version') !== (int) $user->token_version) {
                 return response()->json([
-                    'error' => 'invalid token'
+                    'success' => false,
+                    'message' => 'Token inválido',
+                    'data' => null,
                 ], 401);
             }
 
             return $next($request);
         } catch (Exception $e) {
             return response()->json([
-                'error' => 'invalid token'
+                'success' => false,
+                'message' => 'Token inválido',
+                'data' => null,
             ], 401);
         }
     }

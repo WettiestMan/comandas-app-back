@@ -2,15 +2,36 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
+use App\Models\Restaurant;
+use App\Models\Role;
 use App\Models\User;
-use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
+    /**
+     * Mapa de slug de rol a la ruta por defecto que debe abrir el frontend.
+     *
+     * @var array<string, string>
+     */
+    private const DEFAULT_ROUTES_BY_ROLE = [
+        'admin' => '/dashboard',
+        'supervisor' => '/dashboard',
+        'cajero' => '/cash',
+        'mesero' => '/tables',
+        'almacen' => '/inventory',
+        'cocina_caliente' => '/kitchen',
+        'cocina_fria' => '/kitchen',
+        'barra' => '/kitchen',
+    ];
+
     public function login(Request $request): JsonResponse
     {
         $validate = Validator::make($request->all(), [
@@ -20,8 +41,9 @@ class AuthController extends Controller
 
         if ($validate->fails()) {
             return response()->json([
-                'status' => 'error',
-                'message' => $validate->errors(),
+                'success' => false,
+                'message' => $validate->errors()->first(),
+                'data' => null,
             ], 400);
         }
 
@@ -31,37 +53,115 @@ class AuthController extends Controller
          * @var User|null $user
          */
         $user = Auth::getProvider()->retrieveByCredentials($credentials);
-        if (!$user?->is_active) {
+        if (! $user?->is_active) {
             return response()->json([
-                'status' => 'error',
-                'message' => 'unauthorized',
+                'success' => false,
+                'message' => 'Credenciales inválidas',
+                'data' => null,
             ], 401);
         }
         $user->token_version++;
         $user->save();
 
-        //$token = auth()->guard('api')->attempt();
         $token = Auth::attempt($credentials);
-        if (!$token) {
+        if (! $token) {
             return response()->json([
-                'status' => 'error',
-                'message' => 'unauthorized',
+                'success' => false,
+                'message' => 'Credenciales inválidas',
+                'data' => null,
             ], 401);
         }
 
         return response()->json([
-            'status' => 'success',
-            'user' => $user,
-            'authorization' => [
-                'token' => $token,
-                'type' => 'bearer',
-            ]
+            'success' => true,
+            'message' => 'Autenticación correcta',
+            'data' => $this->buildAuthPayload($user, $token),
         ]);
+    }
+
+    public function me(): JsonResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'OK',
+            'data' => $this->buildSessionPayload($user),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildAuthPayload(User $user, string $token): array
+    {
+        return [
+            'token' => $token,
+            'token_type' => 'Bearer',
+            'expires_in' => (int) config('jwt.ttl') * 60,
+            ...$this->buildSessionPayload($user),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildSessionPayload(User $user): array
+    {
+        $roles = $user->roles()->with('permissions')->get();
+
+        $permissions = $roles
+            ->flatMap(fn (Role $role) => $role->permissions->pluck('slug'))
+            ->unique()
+            ->values();
+
+        $branch = Branch::with('restaurant')->where('is_main', true)->first()
+            ?? Branch::with('restaurant')->first();
+        $restaurant = $branch?->restaurant ?? Restaurant::first();
+
+        return [
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+            ],
+            'roles' => $roles->map(fn (Role $role) => [
+                'id' => $role->id,
+                'code' => Str::upper($role->slug),
+                'name' => $role->name,
+            ])->values(),
+            'permissions' => $permissions,
+            'restaurant' => $restaurant ? [
+                'id' => $restaurant->id,
+                'name' => $restaurant->commercial_name,
+            ] : null,
+            'branch' => $branch ? [
+                'id' => $branch->id,
+                'name' => $branch->name,
+            ] : null,
+            'default_route' => $this->resolveDefaultRoute($roles),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Role>  $roles
+     */
+    private function resolveDefaultRoute(Collection $roles): string
+    {
+        foreach ($roles as $role) {
+            if (isset(self::DEFAULT_ROUTES_BY_ROLE[$role->slug])) {
+                return self::DEFAULT_ROUTES_BY_ROLE[$role->slug];
+            }
+        }
+
+        return '/dashboard';
     }
 
     public function logout(): JsonResponse
     {
         Auth::logout();
+
         return response()->json([
             'status' => 'success',
             'message' => 'bye!',
@@ -76,14 +176,14 @@ class AuthController extends Controller
             'authorization' => [
                 'token' => Auth::guard('api')->refresh(),
                 'type' => 'bearer',
-            ]
+            ],
         ]);
     }
 
     public function forgot(Request $request): JsonResponse
     {
         $validate = Validator::make($request->all(), [
-            'email' => 'required|string|email', 
+            'email' => 'required|string|email',
         ]);
 
         if ($validate->fails()) {
@@ -113,7 +213,7 @@ class AuthController extends Controller
         } catch (\Exception $ex) {
             return response()->json([
                 'status' => 'error',
-                'message' => config('app.env') === 'local' ? $ex->getMessage() : 'unknown error'
+                'message' => config('app.env') === 'local' ? $ex->getMessage() : 'unknown error',
             ], 500);
         }
     }
@@ -137,7 +237,7 @@ class AuthController extends Controller
             if (!Hash::check(request('old_password'), Auth::user()->password)) {
                 return request()->json([
                     'status' => 'error',
-                    'message' => 
+                    'message' =>
                 ])
             }
         }

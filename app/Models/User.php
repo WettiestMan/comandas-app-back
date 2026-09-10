@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -36,7 +37,7 @@ class User extends Authenticatable implements JWTSubject
     /**
      * Get the identifier that will be stored in
      * the subject claim of the JWT
-     * 
+     *
      * @return mixed user's identifier as an int
      */
     public function getJWTIdentifier(): mixed
@@ -47,7 +48,7 @@ class User extends Authenticatable implements JWTSubject
     /**
      * Return a key-value array, containing any custom
      * claims to be added to the JWT
-     * 
+     *
      * @return array extra claims from the JWT
      */
     public function getJWTCustomClaims(): array
@@ -55,5 +56,26 @@ class User extends Authenticatable implements JWTSubject
         return [
             'token_version' => $this->token_version,
         ];
+    }
+
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class);
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return $this->roles->contains('slug', $role);
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        foreach ($this->roles as $r) {
+            if ($r->permissions->contains('slug', $permission)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
