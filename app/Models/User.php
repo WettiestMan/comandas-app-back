@@ -4,6 +4,8 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
+use Illuminate\Auth\Passwords\CanResetPassword;
+use Illuminate\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,12 +14,12 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
-#[Fillable(['name', 'email', 'password', 'is_active', 'token_version'])]
-#[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements JWTSubject
+#[Fillable(['name', 'email', 'password', 'is_active'])]
+#[Hidden(['password', 'remember_token', 'token_version'])]
+class User extends Authenticatable implements CanResetPasswordContract, JWTSubject
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use CanResetPassword, HasApiTokens, HasFactory, Notifiable;
 
     /**
      * Get the attributes that should be cast.
@@ -36,7 +38,7 @@ class User extends Authenticatable implements JWTSubject
     /**
      * Get the identifier that will be stored in
      * the subject claim of the JWT
-     * 
+     *
      * @return mixed user's identifier as an int
      */
     public function getJWTIdentifier(): mixed
@@ -47,7 +49,7 @@ class User extends Authenticatable implements JWTSubject
     /**
      * Return a key-value array, containing any custom
      * claims to be added to the JWT
-     * 
+     *
      * @return array extra claims from the JWT
      */
     public function getJWTCustomClaims(): array
