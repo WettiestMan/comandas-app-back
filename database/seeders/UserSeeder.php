@@ -2,10 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-
+use App\Models\Role;
 use App\Models\User;
-// use App\Models\Role;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
 class UserSeeder extends Seeder
@@ -13,14 +12,14 @@ class UserSeeder extends Seeder
     public function run(): void
     {
         $users = [
-            ['name' => 'Administrador Sistema', 'email' => 'admin@restaurante.com',],
-            ['name' => 'Supervisor Turno', 'email' => 'supervisor@restaurante.com',],
-            ['name' => 'Carlos Mesero', 'email' => 'mesero@restaurante.com',],
-            ['name' => 'Ana Cajera', 'email' => 'caja@restaurante.com',],
-            ['name' => 'Chef Juan (Caliente)', 'email' => 'cocina@restaurante.com',],
-            ['name' => 'Chef Maria (Fría)', 'email' => 'cocinafria@restaurante.com',],
-            ['name' => 'Bartender Luis', 'email' => 'barra@restaurante.com',],
-            ['name' => 'Almacenero Pedro', 'email' => 'almacen@restaurante.com',],
+            ['name' => 'Administrador Sistema', 'email' => 'admin@restaurante.com', 'role' => 'admin'],
+            ['name' => 'Supervisor Turno', 'email' => 'supervisor@restaurante.com', 'role' => 'supervisor'],
+            ['name' => 'Carlos Mesero', 'email' => 'mesero@restaurante.com', 'role' => 'mesero'],
+            ['name' => 'Ana Cajera', 'email' => 'caja@restaurante.com', 'role' => 'cajero'],
+            ['name' => 'Chef Juan (Caliente)', 'email' => 'cocina@restaurante.com', 'role' => 'cocina_caliente'],
+            ['name' => 'Chef Maria (Fría)', 'email' => 'cocinafria@restaurante.com', 'role' => 'cocina_fria'],
+            ['name' => 'Bartender Luis', 'email' => 'barra@restaurante.com', 'role' => 'barra'],
+            ['name' => 'Almacenero Pedro', 'email' => 'almacen@restaurante.com', 'role' => 'almacen'],
         ];
 
         foreach ($users as $u) {
@@ -33,10 +32,10 @@ class UserSeeder extends Seeder
                 ]
             );
 
-            /*$role = Role::where('slug', $u['role'])->first();
+            $role = Role::query()->where('slug', $u['role'])->first();
             if ($role) {
                 $user->roles()->sync([$role->id]);
-            }*/
+            }
         }
     }
 }
