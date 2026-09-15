@@ -29,28 +29,49 @@ class OrderItem extends Model
         'product_price',
         'tax_rate',
         'preparation_time_minutes',
+        'removed_ingredients',
+        'allergen_warning',
+        'allergen_acknowledged',
+        'sent_at',
+        'started_at',
+        'ready_at',
         'prepared_at',
         'served_at',
         'cancelled_at',
         'cancellation_reason',
+        'cancellation_reason_id',
+        'cancellation_note',
         'cancelled_by',
         'inventory_deducted',
     ];
 
-    protected $casts = [
-        'status' => OrderItemStatus::class,
-        'unit_price' => 'decimal:2',
-        'modifiers_total' => 'decimal:2',
-        'subtotal' => 'decimal:2',
-        'tax_amount' => 'decimal:2',
-        'total' => 'decimal:2',
-        'product_price' => 'decimal:2',
-        'tax_rate' => 'decimal:4',
-        'inventory_deducted' => 'boolean',
-        'prepared_at' => 'datetime',
-        'served_at' => 'datetime',
-        'cancelled_at' => 'datetime',
-    ];
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => OrderItemStatus::class,
+            'quantity' => 'integer',
+            'unit_price' => 'decimal:2',
+            'modifiers_total' => 'decimal:2',
+            'subtotal' => 'decimal:2',
+            'tax_amount' => 'decimal:2',
+            'total' => 'decimal:2',
+            'product_price' => 'decimal:2',
+            'tax_rate' => 'decimal:4',
+            'removed_ingredients' => 'array',
+            'allergen_warning' => 'boolean',
+            'allergen_acknowledged' => 'boolean',
+            'inventory_deducted' => 'boolean',
+            'sent_at' => 'datetime',
+            'started_at' => 'datetime',
+            'ready_at' => 'datetime',
+            'prepared_at' => 'datetime',
+            'served_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+        ];
+    }
 
     public function order(): BelongsTo
     {
@@ -75,6 +96,16 @@ class OrderItem extends Model
     public function allergens(): HasMany
     {
         return $this->hasMany(OrderItemAllergen::class);
+    }
+
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(AccountItemAllocation::class);
+    }
+
+    public function cancellationReason(): BelongsTo
+    {
+        return $this->belongsTo(CancellationReason::class);
     }
 
     public function ticketItem(): HasOne

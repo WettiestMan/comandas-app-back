@@ -15,6 +15,7 @@ class Ingredient extends Model
     protected $fillable = [
         'ingredient_category_id',
         'unit_id',
+        'warehouse_id',
         'code',
         'name',
         'description',
@@ -43,6 +44,16 @@ class Ingredient extends Model
     public function unit(): BelongsTo
     {
         return $this->belongsTo(Unit::class);
+    }
+
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
+    }
+
+    public function stocks(): HasMany
+    {
+        return $this->hasMany(WarehouseStock::class);
     }
 
     public function movements(): HasMany

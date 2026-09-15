@@ -17,6 +17,9 @@ class PreparationArea extends Model
         'color',
         'icon',
         'printer_name',
+        'target_time_minutes',
+        'warning_percentage',
+        'delayed_percentage',
         'is_active',
         'sort_order',
     ];
@@ -24,6 +27,9 @@ class PreparationArea extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'sort_order' => 'integer',
+        'target_time_minutes' => 'integer',
+        'warning_percentage' => 'integer',
+        'delayed_percentage' => 'integer',
     ];
 
     public function products(): HasMany

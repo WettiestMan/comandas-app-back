@@ -26,4 +26,20 @@ class Setting extends Model
             default => $setting->value,
         };
     }
+
+    public static function put(string $group, string $key, mixed $value, string $type = 'string'): void
+    {
+        $stored = match ($type) {
+            'boolean' => $value ? '1' : '0',
+            'integer' => (string) (int) $value,
+            'float', 'decimal' => (string) $value,
+            'json', 'array' => json_encode($value),
+            default => (string) $value,
+        };
+
+        static::query()->updateOrCreate(
+            ['group' => $group, 'key' => $key],
+            ['value' => $stored, 'type' => $type],
+        );
+    }
 }

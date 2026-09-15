@@ -12,9 +12,11 @@ class Allergen extends Model
 
     protected $fillable = [
         'name',
+        'code',
         'icon',
         'color',
         'description',
+        'contains_label',
         'is_active',
         'sort_order',
     ];

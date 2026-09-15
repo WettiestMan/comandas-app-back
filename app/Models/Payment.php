@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\PaymentMethod;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,19 +12,40 @@ class Payment extends Model
 
     protected $fillable = [
         'sale_id',
+        'account_id',
+        'payment_method_id',
         'method',
         'amount',
+        'received_amount',
+        'change_amount',
         'reference',
         'notes',
     ];
 
-    protected $casts = [
-        'method' => PaymentMethod::class,
-        'amount' => 'decimal:2',
-    ];
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'amount' => 'decimal:2',
+            'received_amount' => 'decimal:2',
+            'change_amount' => 'decimal:2',
+        ];
+    }
 
     public function sale(): BelongsTo
     {
         return $this->belongsTo(Sale::class);
+    }
+
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(Account::class);
+    }
+
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
     }
 }

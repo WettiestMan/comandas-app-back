@@ -2,9 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\Table;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -26,6 +29,15 @@ class AppServiceProvider extends ServiceProvider
                 'email' => $user->getEmailForPasswordReset(),
                 'token' => $token,
             ]);
+        });
+
+        Route::bind('table', function (string $value): Table {
+            $table = Table::query()->find($value);
+            if ($table === null) {
+                throw new NotFoundHttpException('La mesa no existe.');
+            }
+
+            return $table;
         });
     }
 }

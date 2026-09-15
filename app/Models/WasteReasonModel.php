@@ -14,6 +14,7 @@ class WasteReasonModel extends Model
     protected $fillable = [
         'code',
         'name',
+        'description',
         'requires_note',
         'is_active',
     ];

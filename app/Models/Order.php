@@ -15,8 +15,10 @@ class Order extends Model
     protected $fillable = [
         'account_id',
         'table_session_id',
+        'table_id',
         'user_id',
         'order_number',
+        'number',
         'status',
         'notes',
         'sent_at',
@@ -26,12 +28,19 @@ class Order extends Model
         'cancelled_by',
     ];
 
-    protected $casts = [
-        'status' => OrderStatus::class,
-        'sent_at' => 'datetime',
-        'completed_at' => 'datetime',
-        'cancelled_at' => 'datetime',
-    ];
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => OrderStatus::class,
+            'number' => 'integer',
+            'sent_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+        ];
+    }
 
     public function account(): BelongsTo
     {
@@ -41,6 +50,11 @@ class Order extends Model
     public function session(): BelongsTo
     {
         return $this->belongsTo(TableSession::class, 'table_session_id');
+    }
+
+    public function table(): BelongsTo
+    {
+        return $this->belongsTo(Table::class);
     }
 
     public function waiter(): BelongsTo

@@ -16,6 +16,7 @@ class Category extends Model
         'parent_id',
         'name',
         'slug',
+        'short_name',
         'description',
         'image',
         'is_active',

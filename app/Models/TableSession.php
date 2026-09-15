@@ -15,6 +15,7 @@ class TableSession extends Model
     protected $fillable = [
         'table_id',
         'opened_by',
+        'waiter_id',
         'closed_by',
         'diners_count',
         'status',
@@ -23,16 +24,27 @@ class TableSession extends Model
         'notes',
     ];
 
-    protected $casts = [
-        'status' => TableSessionStatus::class,
-        'opened_at' => 'datetime',
-        'closed_at' => 'datetime',
-        'diners_count' => 'integer',
-    ];
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => TableSessionStatus::class,
+            'opened_at' => 'datetime',
+            'closed_at' => 'datetime',
+            'diners_count' => 'integer',
+        ];
+    }
 
     public function table(): BelongsTo
     {
         return $this->belongsTo(Table::class);
+    }
+
+    public function waiter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'waiter_id');
     }
 
     public function openedByUser(): BelongsTo
@@ -50,8 +62,19 @@ class TableSession extends Model
         return $this->hasMany(Account::class);
     }
 
+    public function diners(): HasMany
+    {
+        return $this->hasMany(Diner::class);
+    }
+
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    public function generalAccount(): ?Account
+    {
+        return $this->accounts->firstWhere('is_general', true)
+            ?? $this->accounts()->where('is_general', true)->first();
     }
 }

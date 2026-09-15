@@ -29,16 +29,22 @@ class Table extends Model
         'sort_order',
     ];
 
-    protected $casts = [
-        'status' => TableStatus::class,
-        'capacity' => 'integer',
-        'position_x' => 'integer',
-        'position_y' => 'integer',
-        'width' => 'integer',
-        'height' => 'integer',
-        'is_active' => 'boolean',
-        'sort_order' => 'integer',
-    ];
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => TableStatus::class,
+            'capacity' => 'integer',
+            'position_x' => 'integer',
+            'position_y' => 'integer',
+            'width' => 'integer',
+            'height' => 'integer',
+            'is_active' => 'boolean',
+            'sort_order' => 'integer',
+        ];
+    }
 
     public function zone(): BelongsTo
     {
@@ -53,5 +59,15 @@ class Table extends Model
     public function activeSession(): HasOne
     {
         return $this->hasOne(TableSession::class)->where('status', 'OPEN');
+    }
+
+    public function displayCode(): string
+    {
+        return $this->code ?: $this->number;
+    }
+
+    public function displayName(): string
+    {
+        return $this->name ?: $this->displayCode();
     }
 }

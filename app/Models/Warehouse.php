@@ -33,4 +33,9 @@ class Warehouse extends Model
     {
         return $this->hasMany(WarehouseStock::class);
     }
+
+    public function ingredients(): HasMany
+    {
+        return $this->hasMany(Ingredient::class);
+    }
 }

@@ -15,6 +15,7 @@ class ModifierGroup extends Model
 
     protected $fillable = [
         'name',
+        'dish_modifier_name',
         'description',
         'selection_type',
         'is_required',
