@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/login', [AuthController::class, 'login']);
 Route::post('/auth/refresh', [AuthController::class, 'refresh']);
-Route::post('/auth/forgot', [AuthController::class, 'forgot']);
+Route::post('/auth/forgot-password', [AuthController::class, 'forgot']);
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 
 Route::middleware('auth:api')->group(function () {
     Route::middleware([CheckTokenVersion::class])->group(function () {
