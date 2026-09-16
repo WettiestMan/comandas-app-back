@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use PHPOpenSourceSaver\JWTAuth\JWTGuard;
 
 class AuthController extends Controller
 {
@@ -164,20 +165,30 @@ class AuthController extends Controller
         Auth::logout();
 
         return response()->json([
-            'status' => 'success',
+            'success' => true,
             'message' => 'bye!',
         ]);
     }
 
     public function refresh(): JsonResponse
     {
+        /** @var JWTGuard $guard */
+        $guard = Auth::guard('api');
+        $token = $guard->refresh();
+        $user = $guard->setToken($token)->user();
+
+        if (! $user instanceof User) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Token inválido',
+                'data' => null,
+            ], 401);
+        }
+
         return response()->json([
-            'status' => 'success',
-            'user' => Auth::user(),
-            'authorization' => [
-                'token' => Auth::guard('api')->refresh(),
-                'type' => 'bearer',
-            ],
+            'success' => true,
+            'message' => 'OK',
+            'data' => $this->buildAuthPayload($user, $token),
         ]);
     }
 
