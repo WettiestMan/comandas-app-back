@@ -10,9 +10,12 @@ use App\Http\Controllers\Settings\GeneralController;
 use App\Http\Controllers\Settings\KitchenAreaController;
 use App\Http\Controllers\Settings\OrderStatusController;
 use App\Http\Controllers\Settings\PaymentMethodController;
+use App\Http\Controllers\Settings\PermissionController;
 use App\Http\Controllers\Settings\ReasonController;
 use App\Http\Controllers\Settings\RestaurantController;
+use App\Http\Controllers\Settings\RoleController;
 use App\Http\Controllers\Settings\SupplyController;
+use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Settings\WarehouseController;
 use App\Http\Controllers\TableController;
 use App\Http\Middleware\CheckTokenVersion;
@@ -102,6 +105,20 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
 
         Route::get('/settings/schedule', [GeneralController::class, 'schedule']);
         Route::put('/settings/schedule', [GeneralController::class, 'updateSchedule']);
+    });
+
+    Route::middleware('permission:usuarios.administrar')->group(function () {
+        Route::get('/settings/users', [UserController::class, 'index']);
+        Route::post('/settings/users', [UserController::class, 'store']);
+        Route::put('/settings/users/{accessUser}', [UserController::class, 'update']);
+        Route::delete('/settings/users/{accessUser}', [UserController::class, 'destroy']);
+
+        Route::get('/settings/roles', [RoleController::class, 'index']);
+        Route::post('/settings/roles', [RoleController::class, 'store']);
+        Route::put('/settings/roles/{accessRole}', [RoleController::class, 'update']);
+        Route::delete('/settings/roles/{accessRole}', [RoleController::class, 'destroy']);
+
+        Route::get('/settings/permissions', [PermissionController::class, 'index']);
     });
 
     Route::post('/accounts', [AccountController::class, 'store'])->middleware('permission:cuentas.gestionar');
