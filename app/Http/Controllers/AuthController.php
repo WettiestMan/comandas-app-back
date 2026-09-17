@@ -38,7 +38,7 @@ class AuthController extends Controller
         $validate = Validator::make($request->all(), [
             'email' => 'required|string|email',
             'password' => 'required|string',
-            'remember' => 'sometimes|boolean',
+            'remember' => 'sometimes|nullable|boolean',
         ]);
 
         if ($validate->fails()) {
@@ -65,7 +65,7 @@ class AuthController extends Controller
         $user->token_version++;
         $user->save();
 
-        $token = Auth::attempt($credentials, (bool) $request->input('remember'));
+        $token = Auth::attempt($credentials);
         if (! $token) {
             return response()->json([
                 'success' => false,

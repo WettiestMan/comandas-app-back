@@ -58,4 +58,26 @@ class AuthMeTest extends TestCase
             ->assertJsonPath('data.permissions.0', 'inventario.ver')
             ->assertJsonPath('data.default_route', '/inventory');
     }
+
+    public function test_login_returns_a_jwt_when_remember_is_omitted_null_or_false(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'almacen@restaurante.com',
+        ]);
+
+        foreach ([[], ['remember' => null], ['remember' => false]] as $remember) {
+            $response = $this->postJson('/api/auth/login', [
+                'email' => $user->email,
+                'password' => 'password',
+                ...$remember,
+            ]);
+
+            $response->assertOk()
+                ->assertJsonPath('success', true)
+                ->assertJsonPath('data.token_type', 'Bearer');
+
+            $this->assertIsString($response->json('data.token'));
+            $this->assertNotSame('1', $response->json('data.token'));
+        }
+    }
 }
