@@ -63,7 +63,7 @@ class Table extends Model
 
     public function displayCode(): string
     {
-        return $this->code ?: $this->number;
+        return $this->name ?: $this->number ?: $this->code;
     }
 
     public function displayName(): string

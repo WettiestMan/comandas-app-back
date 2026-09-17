@@ -24,7 +24,7 @@ class StoreReasonRequest extends FormRequest
     {
         return [
             'kind' => ['required', Rule::in(SettingsCatalog::REASON_KINDS)],
-            'code' => ['required', 'string', 'max:50'],
+            'code' => ['nullable', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string'],
             'requires_note' => ['required', 'boolean'],
@@ -39,7 +39,6 @@ class StoreReasonRequest extends FormRequest
     {
         return [
             'kind.required' => 'El tipo de motivo es obligatorio.',
-            'code.required' => 'El código es obligatorio.',
             'name.required' => 'El nombre es obligatorio.',
         ];
     }

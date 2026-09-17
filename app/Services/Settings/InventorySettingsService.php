@@ -9,9 +9,9 @@ use App\Models\IngredientCategory;
 use App\Models\Unit;
 use App\Models\Warehouse;
 use App\Models\WarehouseStock;
+use App\Support\CorrelativeCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class InventorySettingsService
 {
@@ -42,7 +42,7 @@ class InventorySettingsService
 
         $warehouse = Warehouse::query()->create([
             'branch_id' => $branch->id,
-            'code' => $this->uniqueWarehouseCode($payload['name']),
+            'code' => CorrelativeCode::next('ALM', 'warehouses'),
             'name' => $payload['name'],
             'description' => $payload['description'] ?? null,
             'type' => $payload['type'],
@@ -123,7 +123,7 @@ class InventorySettingsService
     public function createSupply(array $payload): array
     {
         return DB::transaction(function () use ($payload): array {
-            $ingredient = Ingredient::query()->create($this->supplyAttributes($payload));
+            $ingredient = Ingredient::query()->create($this->supplyAttributes($payload, true));
             $this->syncStock($ingredient);
 
             return $this->supplyPayload($ingredient->fresh(['category', 'unit']));
@@ -158,6 +158,7 @@ class InventorySettingsService
 
         return [
             'id' => (string) $warehouse->id,
+            'code' => $warehouse->code,
             'name' => $warehouse->name,
             'description' => $warehouse->description,
             'type' => $warehouse->type,
@@ -189,13 +190,12 @@ class InventorySettingsService
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    private function supplyAttributes(array $payload): array
+    private function supplyAttributes(array $payload, bool $withCode = false): array
     {
-        return [
+        $attributes = [
             'ingredient_category_id' => $this->categoryByName($payload['category'])->id,
             'unit_id' => $this->unitByAbbreviation($payload['unit'])->id,
             'warehouse_id' => $payload['warehouse_id'],
-            'code' => strtoupper((string) $payload['code']),
             'name' => $payload['name'],
             'stock_current' => $payload['current_stock'],
             'stock_minimum' => $payload['min_stock'],
@@ -203,6 +203,12 @@ class InventorySettingsService
             'is_active' => true,
             'last_stock_update' => now(),
         ];
+
+        if ($withCode) {
+            $attributes['code'] = CorrelativeCode::next('INS', 'ingredients');
+        }
+
+        return $attributes;
     }
 
     private function syncStock(Ingredient $ingredient): void
@@ -256,19 +262,6 @@ class InventorySettingsService
         }
 
         throw new BusinessConflictException('Registra una sede antes de crear almacenes.');
-    }
-
-    private function uniqueWarehouseCode(string $name): string
-    {
-        $base = strtoupper(Str::slug($name, '_')) ?: 'ALM';
-        $candidate = $base;
-        $suffix = 2;
-        while (Warehouse::query()->where('code', $candidate)->exists()) {
-            $candidate = $base.'_'.$suffix;
-            $suffix++;
-        }
-
-        return $candidate;
     }
 
     private function supplySortColumn(string $sortBy): string

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\CancellationReason;
+use App\Models\Ingredient;
 use App\Models\OrderStatus;
 use App\Models\PaymentMethod;
 use App\Models\Permission;
@@ -200,7 +201,6 @@ class SettingsModuleTest extends TestCase
             'sale_price' => 38,
             'cost' => 16,
             'time_minutes' => 15,
-            'sku' => 'PLT-005',
             'description' => 'Lomo salteado con cebolla, tomate, papas y arroz.',
             'modifiers' => ['Término de Cocción'],
             'allergens' => ['Bean Soya'],
@@ -211,15 +211,42 @@ class SettingsModuleTest extends TestCase
             ->assertJsonPath('data.slug', 'lomo-saltado')
             ->assertJsonPath('data.sale_price', 38)
             ->assertJsonPath('data.recipe_item_count', 0)
+            ->assertJsonPath('data.recipe_items', [])
             ->assertJsonPath('data.modifiers.0', 'Término de Cocción');
 
+        $this->assertMatchesRegularExpression('/^PLT-\d{3}$/', (string) $create->json('data.sku'));
+
         $dishId = $create->json('data.id');
+        $ingredient = Ingredient::factory()->create();
+
+        $this->putJson('/api/settings/dishes/'.$dishId, [
+            'name' => 'Lomo Saltado',
+            'slug' => 'lomo-saltado',
+            'category' => 'Platos Fuertes / Fondos',
+            'kitchen_area_id' => (string) $area->id,
+            'sale_price' => 38,
+            'cost' => 16,
+            'time_minutes' => 15,
+            'description' => 'Lomo salteado con cebolla, tomate, papas y arroz.',
+            'modifiers' => ['Término de Cocción'],
+            'allergens' => ['Bean Soya'],
+            'recipe_items' => [
+                ['supply_id' => (string) $ingredient->id, 'quantity' => 0.16],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.recipe_item_count', 1)
+            ->assertJsonPath('data.recipe_items.0.supply_id', (string) $ingredient->id);
 
         $this->getJson('/api/settings/dishes?search=lomo&page=1&pageSize=8&sortBy=name')
             ->assertOk()
             ->assertJsonPath('data.total', 1)
             ->assertJsonPath('data.page_size', 8)
-            ->assertJsonPath('data.items.0.id', $dishId);
+            ->assertJsonPath('data.items.0.id', $dishId)
+            ->assertJsonPath('data.items.0.sale_price', 38)
+            ->assertJsonPath('data.items.0.time_minutes', 15)
+            ->assertJsonPath('data.items.0.recipe_item_count', 1)
+            ->assertJsonPath('data.items.0.recipe_items.0.supply_id', (string) $ingredient->id);
 
         $duplicate = $this->postJson('/api/settings/dishes/'.$dishId.'/duplicate');
         $duplicate->assertCreated()
@@ -242,8 +269,9 @@ class SettingsModuleTest extends TestCase
             'type' => 'COCINA',
         ])->assertCreated()->json('data');
 
+        $this->assertMatchesRegularExpression('/^ALM-\d{3}$/', (string) $warehouse['code']);
+
         $this->postJson('/api/settings/supplies', [
-            'code' => 'ins-001',
             'name' => 'Lomo Fino de Res',
             'category' => 'Carnes y Aves',
             'unit' => 'kg',
@@ -270,7 +298,6 @@ class SettingsModuleTest extends TestCase
         $this->actingAsAdmin();
 
         $created = $this->postJson('/api/settings/payment-methods', [
-            'code' => 'yape',
             'name' => 'Yape (Digital)',
             'description' => 'Billetera Digital',
             'requires_reference' => true,
@@ -278,8 +305,9 @@ class SettingsModuleTest extends TestCase
             'is_active' => true,
         ])->assertCreated();
 
+        $this->assertSame('PAG-001', $created->json('data.code'));
+
         $this->putJson('/api/settings/payment-methods/'.$created->json('data.id'), [
-            'code' => 'YAPE',
             'name' => 'Yape (Digital)',
             'description' => 'Billetera Digital',
             'requires_reference' => true,
@@ -305,7 +333,6 @@ class SettingsModuleTest extends TestCase
 
         $waste = $this->postJson('/api/settings/reasons', [
             'kind' => 'waste',
-            'code' => 'PRODUCTO_VENCIDO',
             'name' => 'Insumo vencido / Caducado',
             'description' => '',
             'requires_note' => false,
@@ -313,6 +340,7 @@ class SettingsModuleTest extends TestCase
         ])->assertCreated();
 
         $this->assertStringStartsWith('w-', $waste->json('data.id'));
+        $this->assertSame('MER-001', $waste->json('data.code'));
 
         $this->getJson('/api/settings/reasons')
             ->assertOk()

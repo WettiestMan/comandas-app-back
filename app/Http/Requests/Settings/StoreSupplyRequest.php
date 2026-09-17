@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Settings;
 
-use App\Models\Ingredient;
 use App\Support\SettingsCatalog;
 use App\Support\SettingsInput;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,9 +17,6 @@ class StoreSupplyRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         SettingsInput::mergeCamelCase($this);
-        if ($this->filled('code')) {
-            $this->merge(['code' => strtoupper((string) $this->input('code'))]);
-        }
     }
 
     /**
@@ -28,18 +24,7 @@ class StoreSupplyRequest extends FormRequest
      */
     public function rules(): array
     {
-        $supply = $this->route('supply');
-        $ignoreId = $supply instanceof Ingredient ? $supply->id : null;
-
         return [
-            'code' => [
-                'required',
-                'string',
-                'max:50',
-                Rule::unique('ingredients', 'code')
-                    ->ignore($ignoreId)
-                    ->whereNull('deleted_at'),
-            ],
             'name' => ['required', 'string', 'max:255'],
             'category' => ['required', Rule::in(SettingsCatalog::SUPPLY_CATEGORIES)],
             'unit' => ['required', Rule::in(SettingsCatalog::SUPPLY_UNITS)],
@@ -56,8 +41,6 @@ class StoreSupplyRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'code.required' => 'El código es obligatorio.',
-            'code.unique' => 'El código ya está en uso.',
             'name.required' => 'El nombre es obligatorio.',
             'warehouse_id.exists' => 'El almacén no existe.',
             'current_stock.min' => 'El stock debe ser mayor o igual a 0.',

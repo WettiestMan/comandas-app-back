@@ -5,9 +5,9 @@ namespace App\Services\Settings;
 use App\Exceptions\BusinessConflictException;
 use App\Models\Branch;
 use App\Models\Restaurant;
+use App\Support\CorrelativeCode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class RestaurantSettingsService
 {
@@ -73,7 +73,7 @@ class RestaurantSettingsService
 
             $branch = Branch::query()->create([
                 'restaurant_id' => $restaurant->id,
-                'code' => $this->uniqueBranchCode($payload['name']),
+                'code' => CorrelativeCode::next('SED', 'branches'),
                 'name' => $payload['name'],
                 'address' => $payload['address'] ?? null,
                 'is_main' => $isPrimary,
@@ -199,6 +199,7 @@ class RestaurantSettingsService
 
         return [
             'id' => (string) $branch->id,
+            'code' => $branch->code,
             'name' => $branch->name,
             'address' => $branch->address,
             'is_primary' => (bool) $branch->is_main,
@@ -226,19 +227,5 @@ class RestaurantSettingsService
             $query->where('id', '!=', $exceptId);
         }
         $query->update(['is_main' => false]);
-    }
-
-    private function uniqueBranchCode(string $name): string
-    {
-        $base = strtoupper(Str::slug($name, '_')) ?: 'SEDE';
-        $candidate = $base;
-        $suffix = 2;
-
-        while (Branch::query()->where('code', $candidate)->exists()) {
-            $candidate = $base.'_'.$suffix;
-            $suffix++;
-        }
-
-        return $candidate;
     }
 }

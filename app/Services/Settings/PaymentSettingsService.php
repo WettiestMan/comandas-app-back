@@ -6,6 +6,7 @@ use App\Exceptions\BusinessConflictException;
 use App\Models\PaymentMethod;
 use App\Models\Setting;
 use App\Models\Tax;
+use App\Support\CorrelativeCode;
 
 class PaymentSettingsService
 {
@@ -33,7 +34,7 @@ class PaymentSettingsService
         $maxOrder = (int) PaymentMethod::query()->max('sort_order');
 
         $method = PaymentMethod::query()->create([
-            'code' => strtoupper($payload['code']),
+            'code' => CorrelativeCode::next('PAG', 'payment_methods'),
             'name' => $payload['name'],
             'description' => $payload['description'] ?? null,
             'requires_reference' => (bool) ($payload['requires_reference'] ?? false),
@@ -52,7 +53,6 @@ class PaymentSettingsService
     public function updateMethod(PaymentMethod $method, array $payload): array
     {
         $method->fill([
-            'code' => strtoupper($payload['code']),
             'name' => $payload['name'],
             'description' => $payload['description'] ?? null,
             'requires_reference' => (bool) ($payload['requires_reference'] ?? false),

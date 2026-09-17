@@ -49,6 +49,8 @@ final class SettingsInput
             'zoneId' => 'zone_id',
             'posX' => 'pos_x',
             'posY' => 'pos_y',
+            'recipeItems' => 'recipe_items',
+            'supplyId' => 'supply_id',
             'isOpen' => 'is_open',
             'openTime' => 'open_time',
             'closeTime' => 'close_time',

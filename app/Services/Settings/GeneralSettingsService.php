@@ -15,6 +15,7 @@ use App\Models\RestaurantZone;
 use App\Models\Setting;
 use App\Models\Table;
 use App\Models\Warehouse;
+use App\Support\CorrelativeCode;
 use App\Support\SettingsCatalog;
 use Illuminate\Support\Facades\DB;
 
@@ -155,7 +156,7 @@ class GeneralSettingsService
         $table = Table::query()->create([
             'zone_id' => $payload['zone_id'],
             'number' => $payload['name'],
-            'code' => $payload['name'],
+            'code' => CorrelativeCode::next('MES', 'tables'),
             'name' => $payload['name'],
             'capacity' => $payload['seats'],
             'shape' => $payload['shape'],
@@ -180,7 +181,6 @@ class GeneralSettingsService
         $table->fill([
             'zone_id' => $payload['zone_id'],
             'number' => $payload['name'],
-            'code' => $payload['name'],
             'name' => $payload['name'],
             'capacity' => $payload['seats'],
             'shape' => $payload['shape'],
@@ -284,6 +284,7 @@ class GeneralSettingsService
     {
         return [
             'id' => (string) $table->id,
+            'code' => $table->code,
             'name' => $table->displayName(),
             'zone_id' => (string) $table->zone_id,
             'seats' => (int) $table->capacity,

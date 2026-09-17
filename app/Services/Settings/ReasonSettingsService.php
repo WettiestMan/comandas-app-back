@@ -4,6 +4,7 @@ namespace App\Services\Settings;
 
 use App\Models\CancellationReason;
 use App\Models\WasteReasonModel;
+use App\Support\CorrelativeCode;
 use App\Support\SettingsReasonId;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -42,12 +43,12 @@ class ReasonSettingsService
     public function create(array $payload): array
     {
         if ($payload['kind'] === 'waste') {
-            $reason = WasteReasonModel::query()->create($this->attributes($payload));
+            $reason = WasteReasonModel::query()->create($this->attributes($payload, true));
 
             return $this->wastePayload($reason);
         }
 
-        $reason = CancellationReason::query()->create($this->attributes($payload));
+        $reason = CancellationReason::query()->create($this->attributes($payload, true));
 
         return $this->cancellationPayload($reason);
     }
@@ -62,14 +63,14 @@ class ReasonSettingsService
 
         if ($model instanceof WasteReasonModel && $payload['kind'] === 'cancellation') {
             $model->delete();
-            $reason = CancellationReason::query()->create($this->attributes($payload));
+            $reason = CancellationReason::query()->create($this->attributes($payload, true));
 
             return $this->cancellationPayload($reason);
         }
 
         if ($model instanceof CancellationReason && $payload['kind'] === 'waste') {
             $model->delete();
-            $reason = WasteReasonModel::query()->create($this->attributes($payload));
+            $reason = WasteReasonModel::query()->create($this->attributes($payload, true));
 
             return $this->wastePayload($reason);
         }
@@ -141,15 +142,20 @@ class ReasonSettingsService
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    private function attributes(array $payload): array
+    private function attributes(array $payload, bool $withCode = false): array
     {
-        return [
-            'code' => strtoupper((string) $payload['code']),
+        $attributes = [
             'name' => $payload['name'],
             'description' => $payload['description'] ?? null,
             'requires_note' => (bool) ($payload['requires_note'] ?? false),
             'is_active' => (bool) ($payload['is_active'] ?? true),
         ];
+
+        if ($withCode) {
+            $attributes['code'] = CorrelativeCode::nextReason((string) $payload['kind']);
+        }
+
+        return $attributes;
     }
 
     public function codeExists(string $code, ?string $ignoreId = null): bool

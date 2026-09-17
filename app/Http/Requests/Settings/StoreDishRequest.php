@@ -4,6 +4,7 @@ namespace App\Http\Requests\Settings;
 
 use App\Models\Product;
 use App\Support\SettingsCatalog;
+use App\Support\SettingsInput;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,13 +33,39 @@ class StoreDishRequest extends FormRequest
             'sale_price' => ['required', 'numeric', 'min:0'],
             'cost' => ['required', 'numeric', 'min:0'],
             'time_minutes' => ['required', 'integer', 'min:1'],
-            'sku' => ['nullable', 'string', 'max:50', Rule::unique('products', 'sku')->ignore($ignoreId)->whereNull('deleted_at')],
+            'sku' => ['nullable', 'string', 'max:50'],
             'description' => ['nullable', 'string'],
             'modifiers' => ['nullable', 'array'],
             'modifiers.*' => [Rule::in(SettingsCatalog::DISH_MODIFIERS)],
             'allergens' => ['nullable', 'array'],
             'allergens.*' => [Rule::in(SettingsCatalog::DISH_ALLERGENS)],
+            'recipe_items' => ['sometimes', 'array'],
+            'recipe_items.*.supply_id' => ['required', 'distinct', 'exists:ingredients,id'],
+            'recipe_items.*.quantity' => ['required', 'numeric', 'min:0.001'],
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        SettingsInput::mergeCamelCase($this);
+
+        $items = $this->input('recipe_items', $this->input('recipeItems'));
+        if (! is_array($items)) {
+            return;
+        }
+
+        $this->merge([
+            'recipe_items' => array_map(static function (mixed $item): mixed {
+                if (! is_array($item)) {
+                    return $item;
+                }
+
+                return [
+                    'supply_id' => $item['supply_id'] ?? $item['supplyId'] ?? null,
+                    'quantity' => $item['quantity'] ?? null,
+                ];
+            }, $items),
+        ]);
     }
 
     /**

@@ -2,10 +2,8 @@
 
 namespace App\Http\Requests\Settings;
 
-use App\Models\PaymentMethod;
 use App\Support\SettingsInput;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StorePaymentMethodRequest extends FormRequest
 {
@@ -27,11 +25,7 @@ class StorePaymentMethodRequest extends FormRequest
      */
     public function rules(): array
     {
-        $method = $this->route('paymentMethod');
-        $ignoreId = $method instanceof PaymentMethod ? $method->id : null;
-
         return [
-            'code' => ['required', 'string', 'max:50', Rule::unique('payment_methods', 'code')->ignore($ignoreId)],
             'name' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:255'],
             'requires_reference' => ['required', 'boolean'],
@@ -46,8 +40,6 @@ class StorePaymentMethodRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'code.required' => 'El código es obligatorio.',
-            'code.unique' => 'El código ya está en uso.',
             'name.required' => 'El nombre es obligatorio.',
         ];
     }

@@ -4,8 +4,12 @@ namespace App\Services\Settings;
 
 use App\Models\Allergen;
 use App\Models\Category;
+use App\Models\Ingredient;
 use App\Models\ModifierGroup;
 use App\Models\Product;
+use App\Models\Recipe;
+use App\Models\RecipeItem;
+use App\Support\CorrelativeCode;
 use App\Support\UniqueSlug;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -89,14 +93,14 @@ class DishSettingsService
     public function duplicate(Product $product): array
     {
         return DB::transaction(function () use ($product): array {
-            $product->load(['allergens', 'modifierGroups', 'recipe.items']);
+            $product->load(['allergens', 'modifierGroups', 'recipe.items', 'category']);
 
             $copy = $product->replicate(['slug', 'sku']);
             $copy->name = $product->name;
             $copy->slug = UniqueSlug::copy($product->slug ?: $product->name, function (string $slug): bool {
                 return Product::withTrashed()->where('slug', $slug)->exists();
             });
-            $copy->sku = $this->copySku($product->sku);
+            $copy->sku = CorrelativeCode::nextSku($product->category?->name ?? '');
             $copy->save();
 
             $copy->modifierGroups()->sync($product->modifierGroups->pluck('id')->all());
@@ -147,6 +151,14 @@ class DishSettingsService
                 ->all(),
             'allergens' => $product->allergens->map(fn (Allergen $allergen) => $allergen->name)->values()->all(),
             'recipe_item_count' => (int) ($product->recipe?->items->count() ?? 0),
+            'recipe_items' => ($product->recipe?->items ?? collect())
+                ->map(fn (RecipeItem $item) => [
+                    'id' => (string) $item->id,
+                    'supply_id' => (string) $item->ingredient_id,
+                    'quantity' => (float) $item->quantity,
+                ])
+                ->values()
+                ->all(),
         ];
     }
 
@@ -163,7 +175,9 @@ class DishSettingsService
             'preparation_area_id' => $payload['kitchen_area_id'],
             'name' => $payload['name'],
             'slug' => $this->resolveSlug($payload['slug'] ?? null, $payload['name'], $ignoreId),
-            'sku' => filled($payload['sku'] ?? null) ? $payload['sku'] : null,
+            'sku' => $ignoreId
+                ? Product::query()->where('id', $ignoreId)->value('sku')
+                : CorrelativeCode::nextSku($payload['category']),
             'description' => $payload['description'] ?? null,
             'price' => $payload['sale_price'],
             'cost' => $payload['cost'] ?? 0,
@@ -187,6 +201,45 @@ class DishSettingsService
 
         $product->modifierGroups()->sync($modifierIds);
         $product->allergens()->sync($allergenIds);
+        $this->syncRecipe($product, $payload);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function syncRecipe(Product $product, array $payload): void
+    {
+        if (! array_key_exists('recipe_items', $payload)) {
+            return;
+        }
+
+        $items = collect($payload['recipe_items'] ?? []);
+        $recipe = $product->recipe;
+
+        if ($items->isEmpty()) {
+            $recipe?->items()->delete();
+
+            return;
+        }
+
+        if (! $recipe instanceof Recipe) {
+            $recipe = Recipe::query()->create([
+                'product_id' => $product->id,
+                'yield_quantity' => 1,
+                'is_active' => true,
+            ]);
+        }
+
+        $recipe->items()->delete();
+
+        foreach ($items as $item) {
+            $ingredient = Ingredient::query()->findOrFail($item['supply_id']);
+            $recipe->items()->create([
+                'ingredient_id' => $ingredient->id,
+                'quantity' => $item['quantity'],
+                'unit_id' => $ingredient->unit_id,
+            ]);
+        }
     }
 
     private function categoryByName(string $name): Category
@@ -245,23 +298,6 @@ class DishSettingsService
 
             return $query->exists();
         });
-    }
-
-    private function copySku(?string $sku): ?string
-    {
-        if (! filled($sku)) {
-            return null;
-        }
-
-        $base = $sku.'-COPIA';
-        $candidate = $base;
-        $suffix = 2;
-        while (Product::withTrashed()->where('sku', $candidate)->exists()) {
-            $candidate = $base.'-'.$suffix;
-            $suffix++;
-        }
-
-        return $candidate;
     }
 
     private function sortColumn(string $sortBy): string
