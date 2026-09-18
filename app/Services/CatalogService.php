@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\ModifierGroup;
 use App\Models\PreparationArea;
 use App\Models\Product;
+use App\Support\ModifierCatalog;
 
 class CatalogService
 {
@@ -32,11 +33,11 @@ class CatalogService
             ->get();
 
         $modifierGroups = ModifierGroup::query()
-            ->with(['modifiers' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')])
             ->whereIn('id', $groupIds)
             ->where('is_active', true)
             ->orderBy('sort_order')
-            ->get();
+            ->get()
+            ->map(fn (ModifierGroup $group) => ModifierCatalog::ensure($group));
 
         return [
             'products' => $products->map(fn (Product $product) => [
