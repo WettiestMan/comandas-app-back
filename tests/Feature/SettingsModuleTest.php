@@ -164,6 +164,42 @@ class SettingsModuleTest extends TestCase
             ->assertJsonPath('message', 'No se puede eliminar la única sede principal.');
     }
 
+    public function test_updates_branch_from_camel_case_payload_and_persists(): void
+    {
+        $this->actingAsAdmin();
+        $restaurant = Restaurant::factory()->create();
+        $branch = Branch::factory()->create([
+            'restaurant_id' => $restaurant->id,
+            'name' => 'Sede Original',
+            'address' => 'Av. Larco 100',
+            'is_main' => true,
+        ]);
+
+        $this->putJson('/api/settings/branches/'.$branch->id, [
+            'name' => 'Sede Principal Miraflores',
+            'address' => 'Av. Larco 789, Miraflores, Lima',
+            'isPrimary' => true,
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.id', (string) $branch->id)
+            ->assertJsonPath('data.name', 'Sede Principal Miraflores')
+            ->assertJsonPath('data.address', 'Av. Larco 789, Miraflores, Lima')
+            ->assertJsonPath('data.is_primary', true);
+
+        $this->getJson('/api/settings/branches')
+            ->assertOk()
+            ->assertJsonPath('data.0.name', 'Sede Principal Miraflores')
+            ->assertJsonPath('data.0.address', 'Av. Larco 789, Miraflores, Lima')
+            ->assertJsonPath('data.0.is_primary', true);
+
+        $this->assertDatabaseHas('branches', [
+            'id' => $branch->id,
+            'name' => 'Sede Principal Miraflores',
+            'address' => 'Av. Larco 789, Miraflores, Lima',
+            'is_main' => true,
+        ]);
+    }
+
     public function test_kitchen_area_crud_and_409_when_dishes_are_attached(): void
     {
         $this->actingAsAdmin();

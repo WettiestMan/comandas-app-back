@@ -338,6 +338,9 @@ class OrderService
 
             $order->loadMissing('table', 'account');
             $pendingItems->groupBy('preparation_area_id')->each(function ($areaItems, $areaId) use ($order) {
+                if (! $areaId) {
+                    return;
+                }
                 $ticket = KitchenTicket::query()->create([
                     'order_id' => $order->id,
                     'preparation_area_id' => $areaId,

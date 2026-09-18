@@ -12,4 +12,5 @@ enum OrderItemStatus: string
     case ReadyToServe = 'READY_TO_SERVE';
     case Served = 'SERVED';
     case Cancelled = 'CANCELLED';
+    case Rejected = 'REJECTED';
 }

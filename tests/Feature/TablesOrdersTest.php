@@ -203,6 +203,47 @@ class TablesOrdersTest extends TestCase
             ->assertJsonPath('data.session_id', $opened['session_id']);
     }
 
+    public function test_kitchen_board_lists_sent_items_from_open_tables(): void
+    {
+        $this->actingAsOperator([
+            'mesas.ver',
+            'mesas.sesion',
+            'cuentas.gestionar',
+            'comandas.crear',
+            'comandas.modificar',
+            'kds.ver',
+            'kds.gestionar',
+        ]);
+        $table = \App\Models\Table::factory()->create(['capacity' => 4]);
+        $waiter = \App\Models\User::factory()->create();
+        $opened = $this->postJson('/api/tables/'.$table->id.'/open', [
+            'diner_count' => 2,
+            'waiter_id' => (string) $waiter->id,
+        ])->assertCreated()->json('data');
+
+        $catalog = $this->catalog();
+        $orderId = $this->postJson('/api/orders/drafts', ['session_id' => $opened['session']['id']])->json('data.id');
+        $this->postJson('/api/orders/'.$orderId.'/items', [
+            'account_id' => $opened['accounts'][0]['id'],
+            'product_id' => (string) $catalog['product']->id,
+            'quantity' => 1,
+        ])->assertCreated();
+        $this->postJson('/api/orders/'.$orderId.'/send')->assertOk();
+
+        $items = $this->getJson('/api/kitchen/board')
+            ->assertOk()
+            ->json('data.items');
+
+        $this->assertNotEmpty($items);
+        $this->assertSame('PENDING', $items[0]['status']);
+        $this->assertSame($catalog['product']->name, $items[0]['product']['name']);
+
+        $itemId = $items[0]['id'];
+        $this->postJson('/api/kitchen/items/'.$itemId.'/start')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'IN_PREPARATION');
+    }
+
     public function test_catalog_fills_default_options_for_settings_modifier_groups(): void
     {
         $this->actingAsOperator(['comandas.crear']);

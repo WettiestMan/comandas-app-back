@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\Settings\BranchController;
 use App\Http\Controllers\Settings\DishController;
@@ -134,4 +135,17 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     Route::delete('/order-items/{orderItem}', [OrderController::class, 'destroyItem'])->middleware('permission:comandas.modificar');
     Route::post('/order-items/{orderItem}/cancel', [OrderController::class, 'cancelItem'])->middleware('permission:comandas.cancelar');
     Route::post('/order-items/{orderItem}/serve', [OrderController::class, 'serveItem'])->middleware('permission:comandas.modificar');
+
+    Route::get('/kitchen/board', [KitchenController::class, 'board'])->middleware('permission:kds.ver');
+    Route::get('/kitchen/coordination', [KitchenController::class, 'coordination'])->middleware('permission:kds.ver');
+    Route::get('/kitchen/dispatch', [KitchenController::class, 'dispatch'])->middleware('permission:kds.ver');
+    Route::get('/kitchen/items/{orderItem}/history', [KitchenController::class, 'history'])->middleware('permission:kds.ver');
+    Route::post('/kitchen/items/{orderItem}/start', [KitchenController::class, 'start'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/ready', [KitchenController::class, 'ready'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/release', [KitchenController::class, 'release'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/groups/release', [KitchenController::class, 'releaseGroup'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/serve', [KitchenController::class, 'serve'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/dispatch/serve', [KitchenController::class, 'serveGroup'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/cancel', [KitchenController::class, 'cancel'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/reject', [KitchenController::class, 'reject'])->middleware('permission:kds.gestionar');
 });
