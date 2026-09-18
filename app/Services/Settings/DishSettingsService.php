@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Recipe;
 use App\Models\RecipeItem;
 use App\Support\CorrelativeCode;
+use App\Support\ModifierCatalog;
 use App\Support\UniqueSlug;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -263,15 +264,17 @@ class DishSettingsService
             ->first();
 
         if ($group instanceof ModifierGroup) {
-            return $group;
+            return ModifierCatalog::ensure($group);
         }
 
-        return ModifierGroup::query()->create([
+        $created = ModifierGroup::query()->create([
             'name' => $name,
             'dish_modifier_name' => $name,
             'is_active' => true,
             'sort_order' => 0,
         ]);
+
+        return ModifierCatalog::ensure($created);
     }
 
     private function allergenByName(string $name): Allergen

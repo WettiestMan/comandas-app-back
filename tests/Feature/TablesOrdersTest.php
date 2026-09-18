@@ -193,6 +193,36 @@ class TablesOrdersTest extends TestCase
         $this->assertSame($first, $second);
     }
 
+    public function test_draft_accepts_camel_case_session_id(): void
+    {
+        $opened = $this->openTable();
+
+        $this->postJson('/api/orders/drafts', ['sessionId' => $opened['session_id']])
+            ->assertSuccessful()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.session_id', $opened['session_id']);
+    }
+
+    public function test_catalog_fills_default_options_for_settings_modifier_groups(): void
+    {
+        $this->actingAsOperator(['comandas.crear']);
+        $group = ModifierGroup::query()->create([
+            'name' => 'Término de Cocción',
+            'dish_modifier_name' => 'Término de Cocción',
+            'is_active' => true,
+        ]);
+        $product = Product::factory()->create();
+        $product->modifierGroups()->attach($group);
+
+        $options = $this->getJson('/api/catalog/products')
+            ->assertOk()
+            ->json('data.modifier_groups.0.options');
+
+        $this->assertNotEmpty($options);
+        $this->assertContains('1/2', array_column($options, 'name'));
+        $this->assertContains('3/4', array_column($options, 'name'));
+    }
+
     public function test_it_adds_an_item_with_modifiers_and_allergy_warning(): void
     {
         $opened = $this->openTable();

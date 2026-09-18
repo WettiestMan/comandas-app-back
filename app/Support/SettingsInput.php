@@ -62,41 +62,63 @@ final class SettingsInput
             'zoneCount' => 'zone_count',
             'warehouseCount' => 'warehouse_count',
             'itemCount' => 'item_count',
+            'sessionId' => 'session_id',
+            'currentSessionId' => 'current_session_id',
+            'dinerCount' => 'diner_count',
+            'waiterId' => 'waiter_id',
+            'waiterName' => 'waiter_name',
+            'accountId' => 'account_id',
+            'productId' => 'product_id',
+            'allergenIds' => 'allergen_ids',
+            'allergenAcknowledged' => 'allergen_acknowledged',
+            'assignedDinerIds' => 'assigned_diner_ids',
+            'orderItemId' => 'order_item_id',
+            'reasonId' => 'reason_id',
+            'groupId' => 'group_id',
+            'optionId' => 'option_id',
+            'removedIngredients' => 'removed_ingredients',
+            'paymentMethodId' => 'payment_method_id',
+            'receivedAmount' => 'received_amount',
         ];
     }
 
     public static function mergeCamelCase(Request $request): void
     {
-        $merge = [];
-        foreach (self::aliases() as $camel => $snake) {
-            if ($request->exists($camel) && ! $request->exists($snake)) {
-                $merge[$snake] = $request->input($camel);
+        $normalized = self::normalizeArray($request->all());
+        if ($normalized !== $request->all()) {
+            $request->merge($normalized);
+        }
+    }
+
+    /**
+     * @param  array<mixed>  $value
+     * @return array<mixed>
+     */
+    private static function normalizeArray(array $value): array
+    {
+        if (array_is_list($value)) {
+            return array_map(
+                fn (mixed $item): mixed => is_array($item) ? self::normalizeArray($item) : $item,
+                $value,
+            );
+        }
+
+        $out = [];
+        foreach ($value as $key => $item) {
+            $normalizedItem = is_array($item) ? self::normalizeArray($item) : $item;
+            $snake = is_string($key) ? (self::aliases()[$key] ?? null) : null;
+            if (is_string($snake) && ! array_key_exists($snake, $value) && ! array_key_exists($snake, $out)) {
+                $out[$snake] = $normalizedItem;
+
+                continue;
+            }
+
+            if (! array_key_exists($key, $out)) {
+                $out[$key] = $normalizedItem;
             }
         }
 
-        if ($merge !== []) {
-            $request->merge($merge);
-        }
-
-        $days = $request->input('days');
-        if (is_array($days)) {
-            $normalizedDays = [];
-            foreach ($days as $day) {
-                if (! is_array($day)) {
-                    $normalizedDays[] = $day;
-
-                    continue;
-                }
-
-                foreach (self::aliases() as $camel => $snake) {
-                    if (array_key_exists($camel, $day) && ! array_key_exists($snake, $day)) {
-                        $day[$snake] = $day[$camel];
-                    }
-                }
-                $normalizedDays[] = $day;
-            }
-            $request->merge(['days' => $normalizedDays]);
-        }
+        return $out;
     }
 
     public static function query(Request $request, string $snake, mixed $default = null): mixed

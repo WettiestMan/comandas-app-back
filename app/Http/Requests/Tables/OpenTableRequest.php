@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\Tables;
 
+use App\Http\Requests\Settings\NormalizesSettingsInput;
 use App\Models\Table;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
 class OpenTableRequest extends FormRequest
 {
+    use NormalizesSettingsInput;
+
     public function authorize(): bool
     {
         return true;
