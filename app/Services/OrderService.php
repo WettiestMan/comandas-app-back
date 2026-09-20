@@ -31,7 +31,10 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class OrderService
 {
-    public function __construct(private BillingService $billing) {}
+    public function __construct(
+        private BillingService $billing,
+        private KitchenService $kitchen,
+    ) {}
 
     public function findSessionOrFail(int|string $sessionId): TableSession
     {
@@ -79,6 +82,33 @@ class OrderService
             ]);
 
             return $order->load(['items']);
+        });
+    }
+
+    public function updateDraft(Order $order, string $serviceMode): Order
+    {
+        return DB::transaction(function () use ($order, $serviceMode) {
+            $order = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($order->status !== OrderStatus::Draft) {
+                throw new BusinessConflictException('Solo se puede actualizar un borrador.');
+            }
+
+            $session = TableSession::query()->whereKey($order->table_session_id)->lockForUpdate()->first();
+            if (! $session || $session->status !== TableSessionStatus::Open) {
+                throw new BusinessConflictException('La mesa ya no está abierta.');
+            }
+
+            $order->service_mode = $serviceMode;
+            $order->save();
+
+            return $order->fresh([
+                'items.modifiers',
+                'items.allergens',
+                'items.allocations',
+                'items.preparationArea',
+                'items.product',
+                'items.cancellationReason',
+            ]);
         });
     }
 
@@ -311,9 +341,9 @@ class OrderService
         });
     }
 
-    public function send(Order $order): Order
+    public function send(Order $order, ?string $serviceMode = null): Order
     {
-        return DB::transaction(function () use ($order) {
+        return DB::transaction(function () use ($order, $serviceMode) {
             $order = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             if ($order->status !== OrderStatus::Draft) {
                 throw new BusinessConflictException('La comanda ya fue enviada.');
@@ -324,16 +354,29 @@ class OrderService
                 throw new BusinessConflictException('No se puede enviar una comanda vacía.');
             }
 
+            $order->loadMissing('session', 'table', 'account');
+            $session = $order->session;
+            if (! $session || $session->status !== TableSessionStatus::Open) {
+                throw new BusinessConflictException('La mesa ya no está abierta.');
+            }
+
+            $effectiveMode = $serviceMode ?: $order->service_mode ?: ($session->service_mode ?: 'COORDINATED');
+            if ($effectiveMode !== 'AS_READY' && $effectiveMode !== 'COORDINATED') {
+                $effectiveMode = 'COORDINATED';
+            }
+
             $sentAt = now();
             $order->status = OrderStatus::Sent;
             $order->sent_at = $sentAt;
+            $order->service_mode = $effectiveMode;
             $order->save();
 
             $pendingItems = $items->where('status', OrderItemStatus::Draft);
             foreach ($pendingItems as $item) {
+                $item->loadMissing('product.category');
                 $item->status = OrderItemStatus::Pending;
                 $item->sent_at = $sentAt;
-                $item->save();
+                $this->kitchen->freezeOnSend($item, $session, $effectiveMode);
             }
 
             $order->loadMissing('table', 'account');
@@ -375,6 +418,7 @@ class OrderService
             ]);
 
             OrderSent::dispatch($order);
+            $this->kitchen->recordOrderSent($order);
 
             return $order;
         });
@@ -436,44 +480,18 @@ class OrderService
             }
 
             OrderItemCancelled::dispatch($item);
+            $this->kitchen->recordItemCancelled($item);
 
             return $item->fresh(['modifiers', 'allergens', 'allocations', 'preparationArea', 'product', 'cancellationReason']);
         });
     }
 
-    public function serveItem(OrderItem $item): OrderItem
+    public function serveItem(OrderItem $item, ?User $actor = null, array $payload = []): OrderItem
     {
-        return DB::transaction(function () use ($item) {
-            $item = OrderItem::query()->whereKey($item->id)->lockForUpdate()->firstOrFail();
-            $allowed = [
-                OrderItemStatus::Ready,
-                OrderItemStatus::ReadyToServe,
-                OrderItemStatus::WaitingCoordination,
-            ];
-            if (! in_array($item->status, $allowed, true)) {
-                throw new BusinessConflictException('El producto aún no está listo para servir.');
-            }
+        $this->kitchen->serve($item, $actor, $payload);
+        $fresh = $item->fresh(['modifiers', 'allergens', 'allocations', 'preparationArea', 'product', 'cancellationReason']);
+        OrderItemServed::dispatch($fresh ?? $item);
 
-            $item->status = OrderItemStatus::Served;
-            $item->served_at = now();
-            $item->save();
-
-            $order = $item->order()->lockForUpdate()->with('items')->first();
-            if ($order) {
-                $openItems = $order->items->whereNotIn('status', [OrderItemStatus::Served, OrderItemStatus::Cancelled]);
-                if ($openItems->isEmpty()) {
-                    $order->status = OrderStatus::Completed;
-                    $order->completed_at = now();
-                    $order->save();
-                } elseif ($order->status === OrderStatus::Sent) {
-                    $order->status = OrderStatus::InProgress;
-                    $order->save();
-                }
-            }
-
-            OrderItemServed::dispatch($item);
-
-            return $item->fresh(['modifiers', 'allergens', 'allocations', 'preparationArea', 'product', 'cancellationReason']);
-        });
+        return $fresh ?? $item;
     }
 }

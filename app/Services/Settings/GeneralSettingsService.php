@@ -52,6 +52,8 @@ class GeneralSettingsService
             'require_waiter_confirmation' => (bool) Setting::get('general', 'require_waiter_confirmation', false),
             'allow_negative_stock' => (bool) Setting::get('general', 'allow_negative_stock', false),
             'default_prep_time_minutes' => (int) Setting::get('general', 'default_prep_time_minutes', 15),
+            'default_service_mode' => strtoupper((string) Setting::get('general', 'default_service_mode', 'COORDINATED')) === 'AS_READY' ? 'AS_READY' : 'COORDINATED',
+            'allow_change_service_mode_on_open' => (bool) Setting::get('general', 'allow_change_service_mode_on_open', true),
         ];
     }
 
@@ -66,6 +68,13 @@ class GeneralSettingsService
         Setting::put('general', 'require_waiter_confirmation', (bool) $payload['require_waiter_confirmation'], 'boolean');
         Setting::put('general', 'allow_negative_stock', (bool) $payload['allow_negative_stock'], 'boolean');
         Setting::put('general', 'default_prep_time_minutes', (int) $payload['default_prep_time_minutes'], 'integer');
+        if (array_key_exists('default_service_mode', $payload)) {
+            $mode = strtoupper((string) $payload['default_service_mode']) === 'AS_READY' ? 'AS_READY' : 'COORDINATED';
+            Setting::put('general', 'default_service_mode', $mode, 'string');
+        }
+        if (array_key_exists('allow_change_service_mode_on_open', $payload)) {
+            Setting::put('general', 'allow_change_service_mode_on_open', (bool) $payload['allow_change_service_mode_on_open'], 'boolean');
+        }
 
         return $this->general();
     }

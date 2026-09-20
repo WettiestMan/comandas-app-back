@@ -21,6 +21,7 @@ class Order extends Model
         'number',
         'status',
         'notes',
+        'service_mode',
         'sent_at',
         'completed_at',
         'cancelled_at',

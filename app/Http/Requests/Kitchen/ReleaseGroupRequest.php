@@ -21,8 +21,16 @@ class ReleaseGroupRequest extends FormRequest
     {
         return [
             'table_session_id' => ['required'],
-            'account_id' => ['required'],
-            'service_course' => ['required', 'string'],
+            'order_id' => ['sometimes', 'nullable'],
+            'account_id' => ['sometimes', 'nullable'],
+            'service_course' => ['sometimes', 'nullable', 'string'],
+            'partial' => ['sometimes', 'boolean'],
+            'reason_id' => ['sometimes', 'nullable'],
+            'note' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'idempotency_key' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'items' => ['sometimes', 'array'],
+            'items.*.id' => ['required_with:items'],
+            'items.*.quantity' => ['required_with:items', 'integer', 'min:1'],
         ];
     }
 }

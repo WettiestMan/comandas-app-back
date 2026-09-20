@@ -79,6 +79,7 @@ final class SettingsInput
             'removedIngredients' => 'removed_ingredients',
             'paymentMethodId' => 'payment_method_id',
             'receivedAmount' => 'received_amount',
+            'idempotencyKey' => 'idempotency_key',
         ];
     }
 

@@ -26,6 +26,7 @@ class OrderResource extends JsonResource
             'table_id' => (string) $this->table_id,
             'status' => $this->status?->value ?? $this->status,
             'notes' => $this->notes ?? '',
+            'service_mode' => $this->service_mode ?: null,
             'created_at' => ApiDate::iso($this->created_at),
             'sent_at' => ApiDate::iso($this->sent_at),
             'items' => OrderItemResource::collection($this->items)->resolve(),

@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Kitchen\KitchenQuantityRequest;
 use App\Http\Requests\Kitchen\KitchenReasonRequest;
 use App\Http\Requests\Kitchen\ReleaseGroupRequest;
 use App\Http\Requests\Kitchen\ServeGroupRequest;
+use App\Http\Requests\Kitchen\ServeOrderRequest;
+use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\User;
 use App\Services\KitchenService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -30,48 +34,96 @@ class KitchenController extends Controller
         return ApiResponse::success($this->kitchen->dispatch());
     }
 
-    public function start(OrderItem $orderItem): JsonResponse
+    public function pass(Request $request): JsonResponse
     {
-        return ApiResponse::success($this->kitchen->start($orderItem), 'Preparación iniciada');
+        return ApiResponse::success($this->kitchen->passBoard((int) $request->query('page', 1)));
     }
 
-    public function ready(OrderItem $orderItem): JsonResponse
+    public function events(Request $request): JsonResponse
     {
-        return ApiResponse::success($this->kitchen->ready($orderItem), 'Plato marcado listo');
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->kitchen->events((int) $request->query('after_id', 0), $user));
     }
 
-    public function release(OrderItem $orderItem): JsonResponse
+    public function start(KitchenQuantityRequest $request, OrderItem $orderItem): JsonResponse
     {
-        return ApiResponse::success($this->kitchen->release($orderItem), 'Plato liberado');
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->kitchen->start($orderItem, $user, $request->validated()), 'Preparación iniciada');
+    }
+
+    public function ready(KitchenQuantityRequest $request, OrderItem $orderItem): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->kitchen->ready($orderItem, $user, $request->validated()), 'Cantidad preparada');
+    }
+
+    public function release(KitchenQuantityRequest $request, OrderItem $orderItem): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->kitchen->release($orderItem, $user, $request->validated()), 'Cantidad liberada');
     }
 
     public function releaseGroup(ReleaseGroupRequest $request): JsonResponse
     {
-        $data = $request->validated();
+        /** @var User $user */
+        $user = $request->user();
 
-        return ApiResponse::success(
-            $this->kitchen->releaseGroup($data['table_session_id'], $data['account_id'], $data['service_course']),
-        );
+        return ApiResponse::success($this->kitchen->releaseGroup($request->validated(), $user), 'Grupo liberado');
     }
 
-    public function serve(OrderItem $orderItem): JsonResponse
+    public function serve(KitchenQuantityRequest $request, OrderItem $orderItem): JsonResponse
     {
-        return ApiResponse::success($this->kitchen->serve($orderItem), 'Plato servido');
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->kitchen->serve($orderItem, $user, $request->validated()), 'Cantidad entregada');
     }
 
     public function serveGroup(ServeGroupRequest $request): JsonResponse
     {
-        return ApiResponse::success($this->kitchen->serveGroup($request->validated('ids')));
+        /** @var User $user */
+        $user = $request->user();
+        $data = $request->validated();
+
+        return ApiResponse::success(
+            $this->kitchen->serveGroup($data['ids'] ?? [], $user, $data),
+            'Entrega confirmada',
+        );
+    }
+
+    public function serveOrder(ServeOrderRequest $request, Order $order): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success(
+            $this->kitchen->serveOrder($order, $user, $request->validated()),
+            'Entrega conjunta confirmada',
+        );
     }
 
     public function cancel(KitchenReasonRequest $request, OrderItem $orderItem): JsonResponse
     {
-        return ApiResponse::success($this->kitchen->cancel($orderItem, $request->validated()), 'Producto cancelado');
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->kitchen->cancel($orderItem, $request->validated(), $user), 'Producto cancelado');
     }
 
     public function reject(KitchenReasonRequest $request, OrderItem $orderItem): JsonResponse
     {
-        return ApiResponse::success($this->kitchen->reject($orderItem, $request->validated()), 'Producto rechazado');
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->kitchen->reject($orderItem, $request->validated(), $user), 'Producto rechazado');
     }
 
     public function history(OrderItem $orderItem): JsonResponse
