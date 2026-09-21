@@ -26,6 +26,7 @@ class OpenTableRequest extends FormRequest
             'waiter_id' => ['required'],
             'waiter_name' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
+            'service_mode' => ['nullable', 'string', 'in:AS_READY,COORDINATED'],
         ];
     }
 

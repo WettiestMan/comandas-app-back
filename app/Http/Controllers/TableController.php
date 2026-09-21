@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Tables\OpenTableRequest;
+use App\Http\Requests\Tables\UpdateServiceModeRequest;
 use App\Http\Resources\TableResource;
 use App\Models\Table;
+use App\Models\TableSession;
 use App\Models\User;
 use App\Services\TableService;
 use App\Support\ApiResponse;
@@ -65,6 +67,22 @@ class TableController extends Controller
         return ApiResponse::success(
             $this->tables->close($table, $user),
             'Mesa liberada',
+        );
+    }
+
+    public function updateServiceMode(UpdateServiceModeRequest $request, Table $table): JsonResponse
+    {
+        return ApiResponse::success(
+            $this->tables->updateServiceMode($table, $request->validated('service_mode')),
+            'Modalidad de servicio actualizada',
+        );
+    }
+
+    public function updateSessionServiceMode(UpdateServiceModeRequest $request, TableSession $tableSession): JsonResponse
+    {
+        return ApiResponse::success(
+            $this->tables->updateSessionServiceMode($tableSession, $request->validated('service_mode')),
+            'Modalidad de servicio actualizada',
         );
     }
 }

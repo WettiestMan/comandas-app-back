@@ -34,7 +34,13 @@ class TableService
     public function list(): Collection
     {
         return Table::query()
-            ->with(['activeSession.waiter', 'activeSession.openedByUser', 'activeSession.accounts.allocations.orderItem', 'activeSession.accounts.payments'])
+            ->with([
+                'activeSession.waiter',
+                'activeSession.openedByUser',
+                'activeSession.accounts.allocations.orderItem',
+                'activeSession.accounts.payments',
+                'activeSession.orders.items',
+            ])
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
@@ -94,6 +100,7 @@ class TableService
                 'status' => TableSessionStatus::Open,
                 'opened_at' => now(),
                 'notes' => $payload['notes'] ?? null,
+                'service_mode' => $this->resolveServiceMode($payload['service_mode'] ?? null),
             ]);
 
             Account::query()->create([
@@ -225,5 +232,42 @@ class TableService
             'include_tax_in_prices' => $settings['include_tax_in_prices'],
             'service_charge_percent' => $settings['service_charge_percent'],
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function updateServiceMode(Table $table, string $mode): array
+    {
+        $session = $table->activeSession;
+        if ($session === null) {
+            throw new BusinessConflictException('La mesa no tiene una atención vigente.');
+        }
+
+        return $this->updateSessionServiceMode($session, $mode);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function updateSessionServiceMode(TableSession $session, string $mode): array
+    {
+        if ($session->status !== TableSessionStatus::Open) {
+            throw new BusinessConflictException('La atención ya está cerrada.');
+        }
+        $session->service_mode = $this->resolveServiceMode($mode);
+        $session->save();
+
+        return (new TableSessionResource($session->fresh(['waiter', 'openedByUser', 'orders'])))->resolve();
+    }
+
+    private function resolveServiceMode(?string $mode): string
+    {
+        $normalized = strtoupper((string) $mode);
+        if (in_array($normalized, ['AS_READY', 'COORDINATED'], true)) {
+            return $normalized;
+        }
+
+        return KitchenService::defaultServiceMode();
     }
 }

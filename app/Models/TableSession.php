@@ -22,6 +22,7 @@ class TableSession extends Model
         'opened_at',
         'closed_at',
         'notes',
+        'service_mode',
     ];
 
     /**

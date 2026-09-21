@@ -18,6 +18,13 @@ class OrderItem extends Model
         'product_id',
         'preparation_area_id',
         'quantity',
+        'started_qty',
+        'prepared_qty',
+        'released_qty',
+        'served_qty',
+        'service_mode',
+        'service_course',
+        'kitchen_version',
         'unit_price',
         'modifiers_total',
         'subtotal',
@@ -42,7 +49,12 @@ class OrderItem extends Model
         'cancellation_reason_id',
         'cancellation_note',
         'cancelled_by',
+        'started_by',
+        'prepared_by',
+        'released_by',
+        'served_by',
         'inventory_deducted',
+        'inventory_consumed_qty',
     ];
 
     /**
@@ -53,6 +65,11 @@ class OrderItem extends Model
         return [
             'status' => OrderItemStatus::class,
             'quantity' => 'integer',
+            'started_qty' => 'integer',
+            'prepared_qty' => 'integer',
+            'released_qty' => 'integer',
+            'served_qty' => 'integer',
+            'kitchen_version' => 'integer',
             'unit_price' => 'decimal:2',
             'modifiers_total' => 'decimal:2',
             'subtotal' => 'decimal:2',
@@ -64,6 +81,7 @@ class OrderItem extends Model
             'allergen_warning' => 'boolean',
             'allergen_acknowledged' => 'boolean',
             'inventory_deducted' => 'boolean',
+            'inventory_consumed_qty' => 'integer',
             'sent_at' => 'datetime',
             'started_at' => 'datetime',
             'ready_at' => 'datetime',
@@ -111,5 +129,15 @@ class OrderItem extends Model
     public function ticketItem(): HasOne
     {
         return $this->hasOne(KitchenTicketItem::class);
+    }
+
+    public function kitchenOperations(): HasMany
+    {
+        return $this->hasMany(KitchenOperation::class);
+    }
+
+    public function servedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'served_by');
     }
 }

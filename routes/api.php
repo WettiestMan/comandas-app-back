@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CashRegisterController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\Settings\BranchController;
@@ -38,6 +39,8 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     Route::get('/tables/{table}/service', [TableController::class, 'service'])->middleware('permission:mesas.ver');
     Route::post('/tables/{table}/open', [TableController::class, 'open'])->middleware('permission:mesas.sesion');
     Route::post('/tables/{table}/close', [TableController::class, 'close'])->middleware('permission:mesas.sesion');
+    Route::patch('/tables/{table}/service-mode', [TableController::class, 'updateServiceMode'])->middleware('permission:mesas.sesion');
+    Route::patch('/table-sessions/{tableSession}/service-mode', [TableController::class, 'updateSessionServiceMode'])->middleware('permission:mesas.sesion');
 
     Route::get('/catalog/products', [CatalogController::class, 'products'])->middleware('permission:comandas.crear');
 
@@ -138,6 +141,7 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     });
 
     Route::post('/orders/drafts', [OrderController::class, 'draft'])->middleware('permission:comandas.crear');
+    Route::patch('/orders/{order}', [OrderController::class, 'updateDraft'])->middleware('permission:comandas.modificar');
     Route::post('/orders/{order}/items', [OrderController::class, 'addItem'])->middleware('permission:comandas.crear');
     Route::post('/orders/{order}/send', [OrderController::class, 'send'])->middleware('permission:comandas.crear');
     Route::patch('/order-items/{orderItem}', [OrderController::class, 'updateItem'])->middleware('permission:comandas.modificar');
@@ -146,6 +150,8 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     Route::post('/order-items/{orderItem}/serve', [OrderController::class, 'serveItem'])->middleware('permission:comandas.modificar');
 
     Route::get('/kitchen/board', [KitchenController::class, 'board'])->middleware('permission:kds.ver');
+    Route::get('/kitchen/pass', [KitchenController::class, 'pass'])->middleware('permission:kds.ver');
+    Route::get('/kitchen/events', [KitchenController::class, 'events'])->middleware('permission:kds.ver,mesas.ver');
     Route::get('/kitchen/coordination', [KitchenController::class, 'coordination'])->middleware('permission:kds.ver');
     Route::get('/kitchen/dispatch', [KitchenController::class, 'dispatch'])->middleware('permission:kds.ver');
     Route::get('/kitchen/items/{orderItem}/history', [KitchenController::class, 'history'])->middleware('permission:kds.ver');
@@ -155,6 +161,16 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     Route::post('/kitchen/groups/release', [KitchenController::class, 'releaseGroup'])->middleware('permission:kds.gestionar');
     Route::post('/kitchen/items/{orderItem}/serve', [KitchenController::class, 'serve'])->middleware('permission:kds.gestionar');
     Route::post('/kitchen/dispatch/serve', [KitchenController::class, 'serveGroup'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/orders/{order}/serve', [KitchenController::class, 'serveOrder'])->middleware('permission:kds.gestionar');
     Route::post('/kitchen/items/{orderItem}/cancel', [KitchenController::class, 'cancel'])->middleware('permission:kds.gestionar');
     Route::post('/kitchen/items/{orderItem}/reject', [KitchenController::class, 'reject'])->middleware('permission:kds.gestionar');
+
+    Route::middleware('permission:inventario.ver')->group(function () {
+        Route::get('/inventory/stock', [InventoryController::class, 'stock']);
+        Route::get('/inventory/kardex', [InventoryController::class, 'kardex']);
+        Route::get('/inventory/wastes', [InventoryController::class, 'wastes']);
+        Route::get('/inventory/meta', [InventoryController::class, 'meta']);
+    });
+    Route::post('/inventory/wastes', [InventoryController::class, 'storeWaste'])->middleware('permission:inventario.mermas');
+    Route::post('/inventory/movements/{movement}/reverse', [InventoryController::class, 'reverse'])->middleware('permission:inventario.ajustar');
 });

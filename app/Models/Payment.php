@@ -13,6 +13,8 @@ class Payment extends Model
     protected $fillable = [
         'sale_id',
         'account_id',
+        'user_id',
+        'payment_operation_id',
         'payment_method_id',
         'method',
         'amount',
@@ -47,5 +49,15 @@ class Payment extends Model
     public function paymentMethod(): BelongsTo
     {
         return $this->belongsTo(PaymentMethod::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function operation(): BelongsTo
+    {
+        return $this->belongsTo(PaymentOperation::class, 'payment_operation_id');
     }
 }

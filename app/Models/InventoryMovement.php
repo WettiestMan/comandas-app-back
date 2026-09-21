@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\InventoryMovementReason;
 use App\Enums\InventoryMovementType;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class InventoryMovement extends Model
@@ -14,7 +16,9 @@ class InventoryMovement extends Model
 
     protected $fillable = [
         'ingredient_id',
+        'warehouse_id',
         'type',
+        'reason',
         'quantity',
         'stock_before',
         'stock_after',
@@ -24,10 +28,13 @@ class InventoryMovement extends Model
         'reference_type',
         'reference_id',
         'notes',
+        'idempotency_key',
+        'reversed_movement_id',
     ];
 
     protected $casts = [
         'type' => InventoryMovementType::class,
+        'reason' => InventoryMovementReason::class,
         'quantity' => 'decimal:4',
         'stock_before' => 'decimal:4',
         'stock_after' => 'decimal:4',
@@ -48,5 +55,10 @@ class InventoryMovement extends Model
     public function reference(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function reversal(): HasOne
+    {
+        return $this->hasOne(self::class, 'reversed_movement_id');
     }
 }

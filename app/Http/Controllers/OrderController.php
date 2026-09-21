@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Orders\CancelOrderItemRequest;
+use App\Http\Requests\Orders\SendOrderRequest;
 use App\Http\Requests\Orders\StoreDraftOrderRequest;
 use App\Http\Requests\Orders\StoreOrderItemRequest;
+use App\Http\Requests\Orders\UpdateDraftOrderRequest;
 use App\Http\Requests\Orders\UpdateOrderItemRequest;
 use App\Http\Resources\OrderItemResource;
 use App\Http\Resources\OrderResource;
@@ -31,6 +33,13 @@ class OrderController extends Controller
         return ApiResponse::success((new OrderResource($order))->resolve(), 'Borrador obtenido', $status);
     }
 
+    public function updateDraft(UpdateDraftOrderRequest $request, Order $order): JsonResponse
+    {
+        $updated = $this->orders->updateDraft($order, $request->validated('service_mode'));
+
+        return ApiResponse::success((new OrderResource($updated))->resolve(), 'Borrador actualizado');
+    }
+
     public function addItem(StoreOrderItemRequest $request, Order $order): JsonResponse
     {
         $item = $this->orders->addItem($order, $request->validated());
@@ -52,9 +61,9 @@ class OrderController extends Controller
         return ApiResponse::success(null, 'Producto eliminado');
     }
 
-    public function send(Order $order): JsonResponse
+    public function send(SendOrderRequest $request, Order $order): JsonResponse
     {
-        $order = $this->orders->send($order);
+        $order = $this->orders->send($order, $request->validated('service_mode') ?? null);
 
         return ApiResponse::success((new OrderResource($order))->resolve(), 'Comanda enviada a cocina');
     }
@@ -70,8 +79,10 @@ class OrderController extends Controller
 
     public function serveItem(Request $request, OrderItem $orderItem): JsonResponse
     {
-        $item = $this->orders->serveItem($orderItem);
+        /** @var User $user */
+        $user = $request->user();
+        $item = $this->orders->serveItem($orderItem, $user, $request->only(['quantity', 'idempotency_key', 'version']));
 
-        return ApiResponse::success((new OrderItemResource($item))->resolve());
+        return ApiResponse::success((new OrderItemResource($item))->resolve(), 'Cantidad entregada');
     }
 }

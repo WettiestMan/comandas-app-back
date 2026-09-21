@@ -27,6 +27,7 @@ class TableSessionResource extends JsonResource
             'waiter_name' => $this->waiter?->name ?? $this->openedByUser?->name,
             'diner_count' => (int) $this->diners_count,
             'notes' => $this->notes ?? '',
+            'service_mode' => $this->service_mode ?: 'COORDINATED',
             'opened_at' => ApiDate::iso($this->opened_at),
             'closed_at' => ApiDate::iso($this->closed_at),
             'status' => $this->status?->value ?? $this->status,
