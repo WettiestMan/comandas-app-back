@@ -22,6 +22,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class KitchenService
 {
+    public function __construct(private InventoryService $inventory) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -199,7 +201,8 @@ class KitchenService
             $this->applyDerivedStatus($item);
             $this->bumpVersion($item);
             $item->save();
-            $this->recordOperation($item, $actor, 'START', $qty, $payload);
+            $operation = $this->recordOperation($item, $actor, 'START', $qty, $payload);
+            $this->inventory->consumeForStartedUnits($item, $operation, $actor);
             $this->syncTicket($item, KitchenTicketStatus::InPreparation);
             $this->syncOrderProgress($item);
             $this->emit('PREP_STARTED', $item);
@@ -820,9 +823,9 @@ class KitchenService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function recordOperation(OrderItem $item, ?User $actor, string $type, int $quantity, array $payload): void
+    private function recordOperation(OrderItem $item, ?User $actor, string $type, int $quantity, array $payload): KitchenOperation
     {
-        KitchenOperation::query()->create([
+        return KitchenOperation::query()->create([
             'order_item_id' => $item->id,
             'user_id' => $actor?->id,
             'type' => $type,

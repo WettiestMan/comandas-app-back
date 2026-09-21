@@ -11,6 +11,7 @@ use App\Models\OrderItem;
 use App\Models\PaymentMethod;
 use App\Models\Permission;
 use App\Models\Product;
+use App\Models\Recipe;
 use App\Models\Role;
 use App\Models\Table;
 use App\Models\Tax;
@@ -691,6 +692,11 @@ class TablesOrdersTest extends TestCase
         $product = Product::factory()->create(['price' => 38]);
         $product->modifierGroups()->attach($group);
         $product->allergens()->attach($allergen);
+        Recipe::query()->create([
+            'product_id' => $product->id,
+            'yield_quantity' => 1,
+            'is_active' => true,
+        ]);
 
         return compact('product', 'group', 'modifier', 'allergen');
     }

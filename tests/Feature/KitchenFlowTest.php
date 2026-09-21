@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Permission;
 use App\Models\PreparationArea;
 use App\Models\Product;
+use App\Models\Recipe;
 use App\Models\Role;
 use App\Models\Table;
 use App\Models\User;
@@ -72,6 +73,13 @@ class KitchenFlowTest extends TestCase
             'preparation_area_id' => $hot->id,
             'price' => 40,
         ]);
+        foreach ([$starter, $main] as $product) {
+            Recipe::query()->create([
+                'product_id' => $product->id,
+                'yield_quantity' => 1,
+                'is_active' => true,
+            ]);
+        }
         $opened = $this->postJson('/api/tables/'.$table->id.'/open', [
             'diner_count' => 2,
             'waiter_id' => (string) $waiter->id,

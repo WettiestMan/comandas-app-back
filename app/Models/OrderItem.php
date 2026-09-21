@@ -54,6 +54,7 @@ class OrderItem extends Model
         'released_by',
         'served_by',
         'inventory_deducted',
+        'inventory_consumed_qty',
     ];
 
     /**
@@ -80,6 +81,7 @@ class OrderItem extends Model
             'allergen_warning' => 'boolean',
             'allergen_acknowledged' => 'boolean',
             'inventory_deducted' => 'boolean',
+            'inventory_consumed_qty' => 'integer',
             'sent_at' => 'datetime',
             'started_at' => 'datetime',
             'ready_at' => 'datetime',
