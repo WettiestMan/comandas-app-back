@@ -14,7 +14,11 @@ use App\Models\Diner;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\PaymentMethod;
+use App\Models\Sale;
+use App\Models\SaleItem;
+use App\Models\Setting;
 use App\Models\TableSession;
+use App\Models\User;
 use App\Support\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +28,7 @@ class AccountService
 {
     public function __construct(
         private BillingService $billing,
+        private CashRegisterService $cashRegister,
     ) {}
 
     /**
@@ -199,6 +204,10 @@ class AccountService
     public function registerPayments(Account $account, array $payload): Collection
     {
         return DB::transaction(function () use ($account, $payload) {
+            /** @var User $user */
+            $user = auth('api')->user();
+            $this->cashRegister->requireOpen($user);
+
             $account = Account::query()->whereKey($account->id)->lockForUpdate()->firstOrFail();
             if (in_array($account->status, [AccountStatus::Paid, AccountStatus::Cancelled], true)) {
                 throw new BusinessConflictException('La cuenta no admite más pagos.');
@@ -250,6 +259,7 @@ class AccountService
 
             $account = $this->billing->refreshStatus($account->fresh(['allocations.orderItem', 'payments']));
             if ($account->status === AccountStatus::Paid) {
+                $this->issueReceipt($account, $user);
                 AccountPaid::dispatch($account);
             }
 
@@ -259,6 +269,56 @@ class AccountService
                 ->orderBy('id')
                 ->get();
         });
+    }
+
+    private function issueReceipt(Account $account, User $user): Sale
+    {
+        $existing = Sale::query()->where('account_id', $account->id)->first();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $account->loadMissing(['session', 'allocations.orderItem', 'payments']);
+        $totals = $this->billing->totalsFor($account);
+        $prefix = (string) Setting::get('billing', 'invoice_prefix', 'B001');
+        $sequence = Sale::query()->lockForUpdate()->count() + 1;
+        $sale = Sale::query()->create([
+            'account_id' => $account->id,
+            'table_session_id' => $account->table_session_id,
+            'user_id' => $user->id,
+            'sale_number' => sprintf('%s-%08d', $prefix, $sequence),
+            'receipt_type' => 'BOLETA',
+            'subtotal' => $totals['subtotal'],
+            'tax_amount' => $totals['tax_amount'],
+            'discount_amount' => 0,
+            'total' => $totals['total'],
+            'status' => \App\Enums\SaleStatus::Closed,
+            'closed_at' => now(),
+            'issued_at' => now(),
+        ]);
+
+        foreach ($account->allocations as $allocation) {
+            $item = $allocation->orderItem;
+            if ($item === null || $item->status === OrderItemStatus::Cancelled) {
+                continue;
+            }
+            $lineTotal = Money::round((float) $allocation->amount);
+            SaleItem::query()->create([
+                'sale_id' => $sale->id,
+                'order_item_id' => $item->id,
+                'product_name' => $item->product_name,
+                'quantity' => max(1, (int) round((float) $allocation->quantity)),
+                'unit_price' => (float) $item->unit_price,
+                'subtotal' => $lineTotal,
+                'tax_amount' => 0,
+                'discount_amount' => 0,
+                'total' => $lineTotal,
+            ]);
+        }
+
+        Payment::query()->where('account_id', $account->id)->update(['sale_id' => $sale->id]);
+
+        return $sale;
     }
 
     private function assertSplittable(Account $account): void

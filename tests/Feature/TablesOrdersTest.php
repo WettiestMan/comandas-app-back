@@ -421,6 +421,12 @@ class TablesOrdersTest extends TestCase
         $this->getJson('/api/tables/'.$opened['table_id'].'/service')
             ->assertJsonPath('data.accounts.0.status', 'PAID')
             ->assertJsonPath('data.accounts.0.pending_balance', 0);
+
+        $this->getJson('/api/accounts/'.$opened['account_id'].'/receipt')
+            ->assertOk()
+            ->assertJsonPath('data.type', 'BOLETA')
+            ->assertJsonPath('data.payments.0.method', 'Efectivo (Caja)')
+            ->assertJsonPath('data.payments.1.method', 'Efectivo (Caja)');
     }
 
     public function test_it_prevents_paying_more_than_pending_balance(): void
@@ -503,6 +509,7 @@ class TablesOrdersTest extends TestCase
     private function openTable(): array
     {
         $this->actingAsOperator();
+        $this->postJson('/api/cash-register/open', ['opening_amount' => 100])->assertCreated();
         $table = Table::factory()->create(['capacity' => 4]);
         $waiter = User::factory()->create();
         $response = $this->postJson('/api/tables/'.$table->id.'/open', [

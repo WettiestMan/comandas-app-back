@@ -17,6 +17,7 @@ class Sale extends Model
         'table_session_id',
         'user_id',
         'sale_number',
+        'receipt_type',
         'subtotal',
         'tax_amount',
         'discount_amount',
@@ -25,6 +26,7 @@ class Sale extends Model
         'status',
         'notes',
         'closed_at',
+        'issued_at',
     ];
 
     protected $casts = [
@@ -34,6 +36,7 @@ class Sale extends Model
         'discount_amount' => 'decimal:2',
         'total' => 'decimal:2',
         'closed_at' => 'datetime',
+        'issued_at' => 'datetime',
     ];
 
     public function account(): BelongsTo
