@@ -80,6 +80,7 @@ final class SettingsInput
             'paymentMethodId' => 'payment_method_id',
             'receivedAmount' => 'received_amount',
             'idempotencyKey' => 'idempotency_key',
+            'paymentRequestId' => 'payment_request_id',
         ];
     }
 

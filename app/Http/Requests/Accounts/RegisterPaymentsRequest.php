@@ -26,6 +26,7 @@ class RegisterPaymentsRequest extends FormRequest
             'lines.*.received_amount' => ['nullable', 'numeric', 'min:0'],
             'lines.*.reference' => ['nullable', 'string', 'max:100'],
             'idempotency_key' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'payment_request_id' => ['sometimes', 'nullable', 'string', 'max:80'],
         ];
     }
 }
