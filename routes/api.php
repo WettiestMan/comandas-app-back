@@ -6,6 +6,7 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\Settings\BranchController;
 use App\Http\Controllers\Settings\DishController;
 use App\Http\Controllers\Settings\GeneralController;
@@ -164,4 +165,14 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     });
     Route::post('/inventory/wastes', [InventoryController::class, 'storeWaste'])->middleware('permission:inventario.mermas');
     Route::post('/inventory/movements/{movement}/reverse', [InventoryController::class, 'reverse'])->middleware('permission:inventario.ajustar');
+
+    Route::middleware('permission:reportes.ver')->group(function () {
+        Route::get('/reports/overview', [ReportController::class, 'overview']);
+        Route::get('/reports/sales', [ReportController::class, 'sales']);
+        Route::get('/reports/payments', [ReportController::class, 'payments']);
+        Route::get('/reports/products', [ReportController::class, 'products']);
+        Route::get('/reports/kitchen', [ReportController::class, 'kitchen']);
+        Route::get('/reports/wastes', [ReportController::class, 'wastes']);
+        Route::get('/reports/export/{section}', [ReportController::class, 'export']);
+    });
 });
