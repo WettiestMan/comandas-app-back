@@ -24,6 +24,8 @@ class UpdateGeneralSettingsRequest extends FormRequest
             'require_waiter_confirmation' => ['required', 'boolean'],
             'allow_negative_stock' => ['required', 'boolean'],
             'default_prep_time_minutes' => ['required', 'integer', 'min:1'],
+            'default_service_mode' => ['sometimes', 'string', 'in:AS_READY,COORDINATED'],
+            'allow_change_service_mode_on_open' => ['sometimes', 'boolean'],
         ];
     }
 }

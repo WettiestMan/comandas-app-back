@@ -11,6 +11,7 @@ use App\Models\OrderItem;
 use App\Models\PaymentMethod;
 use App\Models\Permission;
 use App\Models\Product;
+use App\Models\Recipe;
 use App\Models\Role;
 use App\Models\Table;
 use App\Models\Tax;
@@ -193,6 +194,130 @@ class TablesOrdersTest extends TestCase
         $this->assertSame($first, $second);
     }
 
+    public function test_a_command_can_override_delivery_without_changing_the_table_default(): void
+    {
+        $this->actingAsOperator([
+            'mesas.ver',
+            'mesas.sesion',
+            'cuentas.gestionar',
+            'comandas.crear',
+            'comandas.modificar',
+            'kds.ver',
+            'kds.gestionar',
+        ]);
+        $table = Table::factory()->create(['capacity' => 4]);
+        $waiter = User::factory()->create();
+        $opened = $this->postJson('/api/tables/'.$table->id.'/open', [
+            'diner_count' => 2,
+            'waiter_id' => (string) $waiter->id,
+            'service_mode' => 'COORDINATED',
+        ])->assertCreated()->json('data');
+
+        $catalog = $this->catalog();
+        $orderId = $this->postJson('/api/orders/drafts', ['session_id' => $opened['session']['id']])
+            ->assertSuccessful()
+            ->assertJsonPath('data.service_mode', null)
+            ->json('data.id');
+
+        $this->postJson('/api/orders/'.$orderId.'/items', [
+            'account_id' => $opened['accounts'][0]['id'],
+            'product_id' => (string) $catalog['product']->id,
+            'quantity' => 1,
+        ])->assertCreated();
+
+        $this->patchJson('/api/orders/'.$orderId, ['service_mode' => 'AS_READY'])
+            ->assertOk()
+            ->assertJsonPath('data.service_mode', 'AS_READY');
+
+        $sent = $this->postJson('/api/orders/'.$orderId.'/send', ['service_mode' => 'AS_READY'])
+            ->assertOk();
+        $this->assertSame('AS_READY', $sent->json('data.service_mode'));
+        $this->assertSame('AS_READY', $sent->json('data.items.0.service_mode'));
+
+        $this->getJson('/api/tables/'.$table->id.'/service')
+            ->assertOk()
+            ->assertJsonPath('data.session.service_mode', 'COORDINATED');
+
+        $next = $this->postJson('/api/orders/drafts', ['session_id' => $opened['session']['id']])
+            ->assertSuccessful();
+        $this->assertNotSame($orderId, $next->json('data.id'));
+        $this->assertNull($next->json('data.service_mode'));
+
+        $board = $this->getJson('/api/kitchen/board')->assertOk()->json('data.items');
+        $this->assertSame('AS_READY', $board[0]['service_mode']);
+    }
+
+    public function test_draft_accepts_camel_case_session_id(): void
+    {
+        $opened = $this->openTable();
+
+        $this->postJson('/api/orders/drafts', ['sessionId' => $opened['session_id']])
+            ->assertSuccessful()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.session_id', $opened['session_id']);
+    }
+
+    public function test_kitchen_board_lists_sent_items_from_open_tables(): void
+    {
+        $this->actingAsOperator([
+            'mesas.ver',
+            'mesas.sesion',
+            'cuentas.gestionar',
+            'comandas.crear',
+            'comandas.modificar',
+            'kds.ver',
+            'kds.gestionar',
+        ]);
+        $table = \App\Models\Table::factory()->create(['capacity' => 4]);
+        $waiter = \App\Models\User::factory()->create();
+        $opened = $this->postJson('/api/tables/'.$table->id.'/open', [
+            'diner_count' => 2,
+            'waiter_id' => (string) $waiter->id,
+        ])->assertCreated()->json('data');
+
+        $catalog = $this->catalog();
+        $orderId = $this->postJson('/api/orders/drafts', ['session_id' => $opened['session']['id']])->json('data.id');
+        $this->postJson('/api/orders/'.$orderId.'/items', [
+            'account_id' => $opened['accounts'][0]['id'],
+            'product_id' => (string) $catalog['product']->id,
+            'quantity' => 1,
+        ])->assertCreated();
+        $this->postJson('/api/orders/'.$orderId.'/send')->assertOk();
+
+        $items = $this->getJson('/api/kitchen/board')
+            ->assertOk()
+            ->json('data.items');
+
+        $this->assertNotEmpty($items);
+        $this->assertSame('PENDING', $items[0]['status']);
+        $this->assertSame($catalog['product']->name, $items[0]['product']['name']);
+
+        $itemId = $items[0]['id'];
+        $this->postJson('/api/kitchen/items/'.$itemId.'/start')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'IN_PREPARATION');
+    }
+
+    public function test_catalog_fills_default_options_for_settings_modifier_groups(): void
+    {
+        $this->actingAsOperator(['comandas.crear']);
+        $group = ModifierGroup::query()->create([
+            'name' => 'Término de Cocción',
+            'dish_modifier_name' => 'Término de Cocción',
+            'is_active' => true,
+        ]);
+        $product = Product::factory()->create();
+        $product->modifierGroups()->attach($group);
+
+        $options = $this->getJson('/api/catalog/products')
+            ->assertOk()
+            ->json('data.modifier_groups.0.options');
+
+        $this->assertNotEmpty($options);
+        $this->assertContains('1/2', array_column($options, 'name'));
+        $this->assertContains('3/4', array_column($options, 'name'));
+    }
+
     public function test_it_adds_an_item_with_modifiers_and_allergy_warning(): void
     {
         $opened = $this->openTable();
@@ -350,6 +475,12 @@ class TablesOrdersTest extends TestCase
         $this->getJson('/api/tables/'.$opened['table_id'].'/service')
             ->assertJsonPath('data.accounts.0.status', 'PAID')
             ->assertJsonPath('data.accounts.0.pending_balance', 0);
+
+        $this->getJson('/api/accounts/'.$opened['account_id'].'/receipt')
+            ->assertOk()
+            ->assertJsonPath('data.type', 'BOLETA')
+            ->assertJsonPath('data.payments.0.method', 'Efectivo (Caja)')
+            ->assertJsonPath('data.payments.1.method', 'Efectivo (Caja)');
     }
 
     public function test_it_prevents_paying_more_than_pending_balance(): void
@@ -388,7 +519,18 @@ class TablesOrdersTest extends TestCase
         $opened = $this->openTable();
         $orderId = $this->addDraftItem($opened);
         $itemId = $this->postJson('/api/orders/'.$orderId.'/send')->json('data.items.0.id');
-        OrderItem::query()->whereKey($itemId)->update(['status' => OrderItemStatus::Ready->value]);
+        $this->actingAsOperator([
+            'mesas.ver',
+            'mesas.sesion',
+            'cuentas.gestionar',
+            'comandas.crear',
+            'comandas.modificar',
+            'kds.ver',
+            'kds.gestionar',
+        ]);
+        $this->postJson('/api/kitchen/items/'.$itemId.'/start')->assertOk();
+        $this->postJson('/api/kitchen/items/'.$itemId.'/ready')->assertOk();
+        $this->postJson('/api/kitchen/items/'.$itemId.'/release')->assertOk();
 
         $this->postJson('/api/order-items/'.$itemId.'/serve')
             ->assertOk()
@@ -426,12 +568,112 @@ class TablesOrdersTest extends TestCase
             ->assertJsonPath('data.session.status', 'CLOSED');
     }
 
+    public function test_it_registers_cash_with_change_without_overpaying_the_account(): void
+    {
+        $opened = $this->openTable();
+        $orderId = $this->addDraftItem($opened, 36);
+        $this->postJson('/api/orders/'.$orderId.'/send');
+        $cash = PaymentMethod::factory()->create(['code' => 'CASH', 'allows_change' => true]);
+        $pending = $this->getJson('/api/tables/'.$opened['table_id'].'/service')->json('data.accounts.0.pending_balance');
+
+        $response = $this->postJson('/api/accounts/'.$opened['account_id'].'/payments', [
+            'idempotency_key' => 'pay-cash-change',
+            'lines' => [[
+                'payment_method_id' => (string) $cash->id,
+                'amount' => $pending,
+                'received_amount' => 50,
+            ]],
+        ])->assertOk();
+
+        $this->assertEquals($pending, $response->json('data.0.amount'));
+        $this->assertEquals(50, $response->json('data.0.received_amount'));
+        $this->assertEquals(round(50 - $pending, 2), $response->json('data.0.change_amount'));
+        $this->assertNotEmpty($response->json('data.0.user_name'));
+
+        $this->getJson('/api/tables/'.$opened['table_id'].'/service')
+            ->assertJsonPath('data.accounts.0.status', 'PAID')
+            ->assertJsonPath('data.accounts.0.pending_balance', 0)
+            ->assertJsonPath('data.session.status', 'OPEN');
+    }
+
+    public function test_it_rejects_cash_received_below_applied_amount(): void
+    {
+        $opened = $this->openTable();
+        $orderId = $this->addDraftItem($opened);
+        $this->postJson('/api/orders/'.$orderId.'/send');
+        $cash = PaymentMethod::factory()->create(['allows_change' => true]);
+
+        $this->postJson('/api/accounts/'.$opened['account_id'].'/payments', [
+            'lines' => [[
+                'payment_method_id' => (string) $cash->id,
+                'amount' => 20,
+                'received_amount' => 10,
+            ]],
+        ])->assertStatus(409);
+    }
+
+    public function test_it_replays_the_same_payment_idempotency_key(): void
+    {
+        $opened = $this->openTable();
+        $orderId = $this->addDraftItem($opened);
+        $this->postJson('/api/orders/'.$orderId.'/send');
+        $cash = PaymentMethod::factory()->create();
+        $pending = $this->getJson('/api/tables/'.$opened['table_id'].'/service')->json('data.accounts.0.pending_balance');
+        $body = [
+            'idempotency_key' => 'pay-once',
+            'lines' => [[
+                'payment_method_id' => (string) $cash->id,
+                'amount' => $pending,
+                'received_amount' => $pending,
+            ]],
+        ];
+
+        $first = $this->postJson('/api/accounts/'.$opened['account_id'].'/payments', $body)->assertOk()->json('data');
+        $retry = $this->postJson('/api/accounts/'.$opened['account_id'].'/payments', $body)->assertOk()->json('data');
+
+        $this->assertSame($first[0]['id'], $retry[0]['id']);
+        $this->assertCount(1, $this->getJson('/api/tables/'.$opened['table_id'].'/service')->json('data.payments'));
+    }
+
+    public function test_it_rejects_inactive_payment_methods(): void
+    {
+        $opened = $this->openTable();
+        $orderId = $this->addDraftItem($opened);
+        $this->postJson('/api/orders/'.$orderId.'/send');
+        $method = PaymentMethod::factory()->create(['is_active' => false]);
+        $pending = $this->getJson('/api/tables/'.$opened['table_id'].'/service')->json('data.accounts.0.pending_balance');
+
+        $this->postJson('/api/accounts/'.$opened['account_id'].'/payments', [
+            'lines' => [[
+                'payment_method_id' => (string) $method->id,
+                'amount' => $pending,
+                'received_amount' => $pending,
+            ]],
+        ])->assertStatus(409);
+    }
+
+    public function test_user_without_charge_permission_cannot_register_payments(): void
+    {
+        $opened = $this->openTable();
+        $this->actingAsOperator(['mesas.ver', 'mesas.sesion', 'cuentas.gestionar']);
+        $cash = PaymentMethod::factory()->create();
+
+        $this->postJson('/api/accounts/'.$opened['account_id'].'/payments', [
+            'lines' => [[
+                'payment_method_id' => (string) $cash->id,
+                'amount' => 10,
+                'received_amount' => 10,
+            ]],
+        ])->assertForbidden();
+    }
+
     /**
      * @return array{table_id: string, session_id: string, account_id: string}
      */
     private function openTable(): array
     {
         $this->actingAsOperator();
+        $this->postJson('/api/cash-register/open', ['opening_amount' => 100])->assertCreated();
         $table = Table::factory()->create(['capacity' => 4]);
         $waiter = User::factory()->create();
         $response = $this->postJson('/api/tables/'.$table->id.'/open', [
@@ -457,6 +699,11 @@ class TablesOrdersTest extends TestCase
         $product = Product::factory()->create(['price' => 38]);
         $product->modifierGroups()->attach($group);
         $product->allergens()->attach($allergen);
+        Recipe::query()->create([
+            'product_id' => $product->id,
+            'yield_quantity' => 1,
+            'is_active' => true,
+        ]);
 
         return compact('product', 'group', 'modifier', 'allergen');
     }

@@ -2,8 +2,12 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CashRegisterController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\InventoryController;
+use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\Settings\BranchController;
 use App\Http\Controllers\Settings\DishController;
 use App\Http\Controllers\Settings\GeneralController;
@@ -36,6 +40,8 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     Route::get('/tables/{table}/service', [TableController::class, 'service'])->middleware('permission:mesas.ver');
     Route::post('/tables/{table}/open', [TableController::class, 'open'])->middleware('permission:mesas.sesion');
     Route::post('/tables/{table}/close', [TableController::class, 'close'])->middleware('permission:mesas.sesion');
+    Route::patch('/tables/{table}/service-mode', [TableController::class, 'updateServiceMode'])->middleware('permission:mesas.sesion');
+    Route::patch('/table-sessions/{tableSession}/service-mode', [TableController::class, 'updateSessionServiceMode'])->middleware('permission:mesas.sesion');
 
     Route::get('/catalog/products', [CatalogController::class, 'products'])->middleware('permission:comandas.crear');
 
@@ -126,12 +132,56 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     Route::post('/accounts/{account}/items', [AccountController::class, 'moveItem'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/pre-bill', [AccountController::class, 'preBill'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/payments', [AccountController::class, 'payments'])->middleware('permission:ventas.cobrar');
+    Route::get('/accounts/{account}/receipt', [AccountController::class, 'receipt'])->middleware('permission:ventas.cobrar');
+
+    Route::middleware('permission:ventas.cobrar')->prefix('cash-register')->group(function () {
+        Route::get('/current', [CashRegisterController::class, 'current']);
+        Route::post('/open', [CashRegisterController::class, 'open']);
+        Route::get('/closing-summary', [CashRegisterController::class, 'closingSummary']);
+        Route::post('/close', [CashRegisterController::class, 'close']);
+    });
 
     Route::post('/orders/drafts', [OrderController::class, 'draft'])->middleware('permission:comandas.crear');
+    Route::patch('/orders/{order}', [OrderController::class, 'updateDraft'])->middleware('permission:comandas.modificar');
     Route::post('/orders/{order}/items', [OrderController::class, 'addItem'])->middleware('permission:comandas.crear');
     Route::post('/orders/{order}/send', [OrderController::class, 'send'])->middleware('permission:comandas.crear');
     Route::patch('/order-items/{orderItem}', [OrderController::class, 'updateItem'])->middleware('permission:comandas.modificar');
     Route::delete('/order-items/{orderItem}', [OrderController::class, 'destroyItem'])->middleware('permission:comandas.modificar');
     Route::post('/order-items/{orderItem}/cancel', [OrderController::class, 'cancelItem'])->middleware('permission:comandas.cancelar');
     Route::post('/order-items/{orderItem}/serve', [OrderController::class, 'serveItem'])->middleware('permission:comandas.modificar');
+
+    Route::get('/kitchen/board', [KitchenController::class, 'board'])->middleware('permission:kds.ver');
+    Route::get('/kitchen/pass', [KitchenController::class, 'pass'])->middleware('permission:kds.ver');
+    Route::get('/kitchen/events', [KitchenController::class, 'events'])->middleware('permission:kds.ver,mesas.ver');
+    Route::get('/kitchen/coordination', [KitchenController::class, 'coordination'])->middleware('permission:kds.ver');
+    Route::get('/kitchen/dispatch', [KitchenController::class, 'dispatch'])->middleware('permission:kds.ver');
+    Route::get('/kitchen/items/{orderItem}/history', [KitchenController::class, 'history'])->middleware('permission:kds.ver');
+    Route::post('/kitchen/items/{orderItem}/start', [KitchenController::class, 'start'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/ready', [KitchenController::class, 'ready'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/release', [KitchenController::class, 'release'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/groups/release', [KitchenController::class, 'releaseGroup'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/serve', [KitchenController::class, 'serve'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/dispatch/serve', [KitchenController::class, 'serveGroup'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/orders/{order}/serve', [KitchenController::class, 'serveOrder'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/cancel', [KitchenController::class, 'cancel'])->middleware('permission:kds.gestionar');
+    Route::post('/kitchen/items/{orderItem}/reject', [KitchenController::class, 'reject'])->middleware('permission:kds.gestionar');
+
+    Route::middleware('permission:inventario.ver')->group(function () {
+        Route::get('/inventory/stock', [InventoryController::class, 'stock']);
+        Route::get('/inventory/kardex', [InventoryController::class, 'kardex']);
+        Route::get('/inventory/wastes', [InventoryController::class, 'wastes']);
+        Route::get('/inventory/meta', [InventoryController::class, 'meta']);
+    });
+    Route::post('/inventory/wastes', [InventoryController::class, 'storeWaste'])->middleware('permission:inventario.mermas');
+    Route::post('/inventory/movements/{movement}/reverse', [InventoryController::class, 'reverse'])->middleware('permission:inventario.ajustar');
+
+    Route::middleware('permission:reportes.ver')->group(function () {
+        Route::get('/reports/overview', [ReportController::class, 'overview']);
+        Route::get('/reports/sales', [ReportController::class, 'sales']);
+        Route::get('/reports/payments', [ReportController::class, 'payments']);
+        Route::get('/reports/products', [ReportController::class, 'products']);
+        Route::get('/reports/kitchen', [ReportController::class, 'kitchen']);
+        Route::get('/reports/wastes', [ReportController::class, 'wastes']);
+        Route::get('/reports/export/{section}', [ReportController::class, 'export']);
+    });
 });

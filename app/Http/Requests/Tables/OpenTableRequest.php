@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\Tables;
 
+use App\Http\Requests\Settings\NormalizesSettingsInput;
 use App\Models\Table;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
 class OpenTableRequest extends FormRequest
 {
+    use NormalizesSettingsInput;
+
     public function authorize(): bool
     {
         return true;
@@ -23,6 +26,7 @@ class OpenTableRequest extends FormRequest
             'waiter_id' => ['required'],
             'waiter_name' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
+            'service_mode' => ['nullable', 'string', 'in:AS_READY,COORDINATED'],
         ];
     }
 

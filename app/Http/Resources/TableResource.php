@@ -24,10 +24,20 @@ class TableResource extends JsonResource
 
         $pending = 0.0;
         $waiterName = null;
+        $progress = [
+            'ready_to_serve_qty' => 0,
+            'pending_prep_qty' => 0,
+            'waiting_release_qty' => 0,
+            'preparing_qty' => 0,
+        ];
         if ($session instanceof TableSession) {
-            $session->loadMissing(['waiter', 'accounts.allocations.orderItem', 'accounts.payments']);
+            $session->loadMissing(['waiter', 'accounts.allocations.orderItem', 'accounts.payments', 'orders.items']);
             $waiterName = $session->waiter?->name ?? $session->openedByUser?->name;
             $pending = app(BillingService::class)->sessionPendingBalance($session->id);
+            $items = $session->relationLoaded('orders')
+                ? $session->orders->flatMap(fn ($order) => $order->items)
+                : collect();
+            $progress = app(\App\Services\KitchenService::class)->sessionQuantities($items);
         }
 
         return [
@@ -40,8 +50,13 @@ class TableResource extends JsonResource
             'occupied_since' => $isFree ? null : ApiDate::iso($session->opened_at),
             'diner_count' => $isFree ? null : (int) $session->diners_count,
             'waiter_name' => $isFree ? null : $waiterName,
+            'waiter_id' => $isFree ? null : ($session->waiter_id ? (string) $session->waiter_id : null),
             'current_session_id' => $isFree ? null : (string) $session->id,
             'pending_balance' => $isFree ? 0 : $pending,
+            'ready_to_serve_qty' => $isFree ? 0 : $progress['ready_to_serve_qty'],
+            'pending_prep_qty' => $isFree ? 0 : $progress['pending_prep_qty'],
+            'waiting_release_qty' => $isFree ? 0 : $progress['waiting_release_qty'],
+            'preparing_qty' => $isFree ? 0 : $progress['preparing_qty'],
         ];
     }
 }

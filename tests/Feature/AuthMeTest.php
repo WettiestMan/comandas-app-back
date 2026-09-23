@@ -45,6 +45,9 @@ class AuthMeTest extends TestCase
         ])->assertOk()
             ->json('data.token');
 
+        $this->assertIsString($token);
+        $this->assertGreaterThan(20, strlen($token));
+
         $this->withToken($token)
             ->getJson('/api/auth/me')
             ->assertOk()

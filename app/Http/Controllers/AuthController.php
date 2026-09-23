@@ -65,7 +65,7 @@ class AuthController extends Controller
         $user->token_version++;
         $user->save();
 
-        $token = Auth::attempt($credentials);
+        $token = Auth::guard('api')->attempt($credentials);
         if (! $token) {
             return response()->json([
                 'success' => false,

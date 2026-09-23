@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AccountStatus;
 use App\Enums\OrderItemStatus;
 use App\Enums\SplitStrategy;
+use App\Enums\TableSessionStatus;
 use App\Enums\TableStatus;
 use App\Events\AccountPaid;
 use App\Exceptions\BusinessConflictException;
@@ -14,16 +15,27 @@ use App\Models\Diner;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\PaymentMethod;
+use App\Models\Sale;
+use App\Models\SaleItem;
+use App\Models\Setting;
+use App\Models\PaymentOperation;
 use App\Models\TableSession;
+use App\Models\User;
 use App\Support\Money;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Throwable;
 
 class AccountService
 {
     public function __construct(
         private BillingService $billing,
+        private CashRegisterService $cashRegister,
+        private SaleService $sales,
     ) {}
 
     /**
@@ -193,72 +205,227 @@ class AccountService
     }
 
     /**
-     * @param  array{lines: array<int, array<string, mixed>>}  $payload
+     * @param  array{lines: array<int, array<string, mixed>>, idempotency_key?: string|null, payment_request_id?: string|null}  $payload
      * @return Collection<int, Payment>
      */
     public function registerPayments(Account $account, array $payload): Collection
     {
-        return DB::transaction(function () use ($account, $payload) {
-            $account = Account::query()->whereKey($account->id)->lockForUpdate()->firstOrFail();
-            if (in_array($account->status, [AccountStatus::Paid, AccountStatus::Cancelled], true)) {
-                throw new BusinessConflictException('La cuenta no admite más pagos.');
-            }
+        $account->loadMissing('session');
+        $accountId = $account->id;
+        $tableId = $account->session?->table_id;
+        $appliedAmount = collect($payload['lines'] ?? [])->sum(fn (array $line): float => (float) ($line['amount'] ?? 0));
 
-            $totals = $this->billing->totalsFor($account);
-            $pending = $totals['pending_balance'];
-            $applied = 0.0;
-            $created = collect();
+        try {
+            return DB::transaction(function () use ($account, $payload) {
+            /** @var User $user */
+            $user = auth('api')->user();
+            $this->cashRegister->requireOpen($user);
 
-            foreach ($payload['lines'] as $line) {
-                $method = PaymentMethod::query()->where('is_active', true)->find($line['payment_method_id'] ?? null);
-                if ($method === null) {
-                    throw new BusinessConflictException('El método de pago no es válido.');
-                }
-                if ($method->requires_reference && blank($line['reference'] ?? null)) {
-                    throw new BusinessConflictException('El método de pago requiere una referencia.');
-                }
-
-                $amount = Money::round($line['amount']);
-                if ($amount <= 0) {
-                    throw new BusinessConflictException('El monto de pago debe ser mayor a 0.');
+                $account = Account::query()->whereKey($account->id)->lockForUpdate()->firstOrFail();
+                $key = $this->idempotencyKey($payload);
+                if ($key !== '') {
+                    $existing = PaymentOperation::query()
+                        ->where('idempotency_key', $key)
+                        ->lockForUpdate()
+                        ->first();
+                    if ($existing !== null) {
+                        return $this->paymentsForOperation($existing);
+                    }
                 }
 
-                $applied = Money::add($applied, $amount);
-                if ($applied - $pending > 0.001) {
-                    throw new BusinessConflictException('El pago supera el saldo pendiente de la cuenta.');
+                $account->unsetRelation('payments');
+                $account->load(['session', 'allocations.orderItem']);
+                if ($account->session === null || $account->session->status !== TableSessionStatus::Open) {
+                    throw new BusinessConflictException('La atención de la mesa no está abierta.');
+                }
+                if ($account->status === AccountStatus::Paid) {
+                    throw new BusinessConflictException('La cuenta ya fue pagada.');
+                }
+                if ($account->status === AccountStatus::Cancelled) {
+                    throw new BusinessConflictException('La cuenta no admite más pagos.');
                 }
 
-                $received = Money::round($line['received_amount'] ?? $amount);
-                $change = 0.0;
-                if ($method->allows_change && $received > $amount) {
-                    $change = Money::subtract($received, $amount);
-                } elseif ($received < $amount) {
-                    throw new BusinessConflictException('El monto recibido no cubre el pago aplicado.');
+                $totals = $this->billing->totalsFor($account);
+                $pending = $totals['pending_balance'];
+                if ($pending <= 0) {
+                    throw new BusinessConflictException('La cuenta ya fue pagada.');
                 }
 
-                $created->push(Payment::query()->create([
-                    'sale_id' => null,
+                $applied = 0.0;
+                $prepared = [];
+                foreach ($payload['lines'] as $line) {
+                    $method = PaymentMethod::query()->where('is_active', true)->find($line['payment_method_id'] ?? null);
+                    if ($method === null) {
+                        throw new BusinessConflictException('El método de pago no es válido.');
+                    }
+                    if ($method->requires_reference && blank($line['reference'] ?? null)) {
+                        throw new BusinessConflictException('El método de pago requiere una referencia.');
+                    }
+
+                    $amount = Money::round($line['amount']);
+                    if ($amount <= 0) {
+                        throw new BusinessConflictException('El monto de pago debe ser mayor a 0.');
+                    }
+
+                    $applied = Money::add($applied, $amount);
+                    if ($applied - $pending > 0.001) {
+                        throw new BusinessConflictException('El monto supera el saldo pendiente.');
+                    }
+
+                    $received = $amount;
+                    $change = 0.0;
+                    if ($method->allows_change) {
+                        $received = Money::round($line['received_amount'] ?? $amount);
+                        if ($received < $amount) {
+                            throw new BusinessConflictException('El monto recibido no cubre el pago aplicado.');
+                        }
+                        $change = Money::subtract($received, $amount);
+                    }
+
+                    $prepared[] = [
+                        'method' => $method,
+                        'amount' => $amount,
+                        'received' => $received,
+                        'change' => $change,
+                        'reference' => filled($line['reference'] ?? null) ? trim((string) $line['reference']) : null,
+                    ];
+                }
+
+                $sale = $this->sales->syncForAccount($account, $totals);
+
+                $operation = PaymentOperation::query()->create([
+                    'idempotency_key' => $key !== '' ? $key : ('pay-'.str_replace('-', '', (string) str()->uuid())),
                     'account_id' => $account->id,
-                    'payment_method_id' => $method->id,
-                    'method' => $method->code,
-                    'amount' => $amount,
-                    'received_amount' => $received,
-                    'change_amount' => $change,
-                    'reference' => $line['reference'] ?? null,
-                ]));
+                    'user_id' => Auth::id(),
+                    'applied_amount' => $applied,
+                ]);
+
+                foreach ($prepared as $item) {
+                    Payment::query()->create([
+                        'sale_id' => $sale->id,
+                        'account_id' => $account->id,
+                        'user_id' => Auth::id(),
+                        'payment_operation_id' => $operation->id,
+                        'payment_method_id' => $item['method']->id,
+                        'method' => $item['method']->code,
+                        'amount' => $item['amount'],
+                        'received_amount' => $item['received'],
+                        'change_amount' => $item['change'],
+                        'reference' => $item['reference'],
+                    ]);
+                }
+
+                $account = $this->billing->refreshStatus($account->fresh(['allocations.orderItem']));
+                $this->sales->closeIfPaid($sale, $account);
+                if ($account->status === AccountStatus::Paid) {
+                $this->issueReceipt($account, $user);
+                    DB::afterCommit(fn () => AccountPaid::dispatch($account));
+                }
+
+                return $this->paymentsForOperation($operation);
+            });
+        } catch (BusinessConflictException $e) {
+            throw $e;
+        } catch (UniqueConstraintViolationException) {
+            $key = $this->idempotencyKey($payload);
+            if ($key !== '') {
+                $existing = PaymentOperation::query()->where('idempotency_key', $key)->first();
+                if ($existing !== null) {
+                    return $this->paymentsForOperation($existing);
+                }
             }
 
-            $account = $this->billing->refreshStatus($account->fresh(['allocations.orderItem', 'payments']));
-            if ($account->status === AccountStatus::Paid) {
-                AccountPaid::dispatch($account);
-            }
+            $this->logPaymentFailure($accountId, $tableId, $appliedAmount, 'Unique constraint while confirming payment');
 
-            return Payment::query()
-                ->with('paymentMethod')
-                ->whereIn('id', $created->pluck('id'))
-                ->orderBy('id')
-                ->get();
-        });
+            throw new BusinessConflictException('No fue posible registrar el pago. Ningún cobro fue confirmado.', 500);
+        } catch (Throwable $e) {
+            $this->logPaymentFailure($accountId, $tableId, $appliedAmount, $e->getMessage());
+
+            throw new BusinessConflictException('No fue posible registrar el pago. Ningún cobro fue confirmado.', 500);
+        }
+    }
+
+    /**
+     * @param  array{lines: array<int, array<string, mixed>>, idempotency_key?: string|null, payment_request_id?: string|null}  $payload
+     */
+    private function idempotencyKey(array $payload): string
+    {
+        $key = trim((string) ($payload['idempotency_key'] ?? $payload['payment_request_id'] ?? ''));
+
+        return $key;
+    }
+
+    private function logPaymentFailure(int|string $accountId, mixed $tableId, float $amount, string $exception): void
+    {
+        Log::error('Payment confirmation failed', [
+            'account_id' => $accountId,
+            'table_id' => $tableId,
+            'user_id' => Auth::id(),
+            'amount' => $amount,
+            'exception' => $exception,
+        ]);
+    }
+
+    /**
+     * @return Collection<int, Payment>
+     */
+    private function paymentsForOperation(PaymentOperation $operation): Collection
+    {
+        return Payment::query()
+            ->with(['paymentMethod', 'user'])
+            ->where('payment_operation_id', $operation->id)
+            ->orderBy('id')
+            ->get();
+    }
+
+    private function issueReceipt(Account $account, User $user): Sale
+    {
+        $existing = Sale::query()->where('account_id', $account->id)->first();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $account->loadMissing(['session', 'allocations.orderItem', 'payments']);
+        $totals = $this->billing->totalsFor($account);
+        $prefix = (string) Setting::get('billing', 'invoice_prefix', 'B001');
+        $sequence = Sale::query()->lockForUpdate()->count() + 1;
+        $sale = Sale::query()->create([
+            'account_id' => $account->id,
+            'table_session_id' => $account->table_session_id,
+            'user_id' => $user->id,
+            'sale_number' => sprintf('%s-%08d', $prefix, $sequence),
+            'receipt_type' => 'BOLETA',
+            'subtotal' => $totals['subtotal'],
+            'tax_amount' => $totals['tax_amount'],
+            'discount_amount' => 0,
+            'total' => $totals['total'],
+            'status' => \App\Enums\SaleStatus::Closed,
+            'closed_at' => now(),
+            'issued_at' => now(),
+        ]);
+
+        foreach ($account->allocations as $allocation) {
+            $item = $allocation->orderItem;
+            if ($item === null || $item->status === OrderItemStatus::Cancelled) {
+                continue;
+            }
+            $lineTotal = Money::round((float) $allocation->amount);
+            SaleItem::query()->create([
+                'sale_id' => $sale->id,
+                'order_item_id' => $item->id,
+                'product_name' => $item->product_name,
+                'quantity' => max(1, (int) round((float) $allocation->quantity)),
+                'unit_price' => (float) $item->unit_price,
+                'subtotal' => $lineTotal,
+                'tax_amount' => 0,
+                'discount_amount' => 0,
+                'total' => $lineTotal,
+            ]);
+        }
+
+        Payment::query()->where('account_id', $account->id)->update(['sale_id' => $sale->id]);
+
+        return $sale;
     }
 
     private function assertSplittable(Account $account): void
