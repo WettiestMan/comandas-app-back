@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AccountStatus;
 use App\Enums\OrderItemStatus;
 use App\Models\Account;
+use App\Models\Payment;
 use App\Models\Restaurant;
 use App\Models\Tax;
 use App\Support\Money;
@@ -46,7 +47,7 @@ class BillingService
     public function totalsFor(Account $account): array
     {
         $settings = $this->taxSettings();
-        $account->loadMissing(['allocations.orderItem', 'payments']);
+        $account->loadMissing(['allocations.orderItem']);
 
         $consumed = 0.0;
         foreach ($account->allocations as $allocation) {
@@ -73,7 +74,9 @@ class BillingService
             $total = Money::round($subtotal + $taxAmount + $serviceCharge);
         }
 
-        $paidAmount = Money::round((float) $account->payments->sum('amount'));
+        $paidAmount = $account->relationLoaded('payments')
+            ? Money::round((float) $account->payments->sum('amount'))
+            : Money::round((float) Payment::query()->where('account_id', $account->id)->sum('amount'));
         $pendingBalance = max(0, Money::subtract($total, $paidAmount));
 
         return [

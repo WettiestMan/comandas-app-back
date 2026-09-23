@@ -26,13 +26,16 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Throwable;
 
 class AccountService
 {
     public function __construct(
         private BillingService $billing,
         private CashRegisterService $cashRegister,
+        private SaleService $sales,
     ) {}
 
     /**
@@ -202,11 +205,16 @@ class AccountService
     }
 
     /**
-     * @param  array{lines: array<int, array<string, mixed>>, idempotency_key?: string|null}  $payload
+     * @param  array{lines: array<int, array<string, mixed>>, idempotency_key?: string|null, payment_request_id?: string|null}  $payload
      * @return Collection<int, Payment>
      */
     public function registerPayments(Account $account, array $payload): Collection
     {
+        $account->loadMissing('session');
+        $accountId = $account->id;
+        $tableId = $account->session?->table_id;
+        $appliedAmount = collect($payload['lines'] ?? [])->sum(fn (array $line): float => (float) ($line['amount'] ?? 0));
+
         try {
             return DB::transaction(function () use ($account, $payload) {
             /** @var User $user */
@@ -214,7 +222,7 @@ class AccountService
             $this->cashRegister->requireOpen($user);
 
                 $account = Account::query()->whereKey($account->id)->lockForUpdate()->firstOrFail();
-                $key = isset($payload['idempotency_key']) ? trim((string) $payload['idempotency_key']) : '';
+                $key = $this->idempotencyKey($payload);
                 if ($key !== '') {
                     $existing = PaymentOperation::query()
                         ->where('idempotency_key', $key)
@@ -225,18 +233,22 @@ class AccountService
                     }
                 }
 
-                $account->load(['session', 'allocations.orderItem', 'payments']);
+                $account->unsetRelation('payments');
+                $account->load(['session', 'allocations.orderItem']);
                 if ($account->session === null || $account->session->status !== TableSessionStatus::Open) {
                     throw new BusinessConflictException('La atención de la mesa no está abierta.');
                 }
-                if (in_array($account->status, [AccountStatus::Paid, AccountStatus::Cancelled], true)) {
+                if ($account->status === AccountStatus::Paid) {
+                    throw new BusinessConflictException('La cuenta ya fue pagada.');
+                }
+                if ($account->status === AccountStatus::Cancelled) {
                     throw new BusinessConflictException('La cuenta no admite más pagos.');
                 }
 
                 $totals = $this->billing->totalsFor($account);
                 $pending = $totals['pending_balance'];
                 if ($pending <= 0) {
-                    throw new BusinessConflictException('La cuenta no tiene saldo pendiente.');
+                    throw new BusinessConflictException('La cuenta ya fue pagada.');
                 }
 
                 $applied = 0.0;
@@ -257,7 +269,7 @@ class AccountService
 
                     $applied = Money::add($applied, $amount);
                     if ($applied - $pending > 0.001) {
-                        throw new BusinessConflictException('El pago supera el saldo pendiente de la cuenta.');
+                        throw new BusinessConflictException('El monto supera el saldo pendiente.');
                     }
 
                     $received = $amount;
@@ -267,9 +279,7 @@ class AccountService
                         if ($received < $amount) {
                             throw new BusinessConflictException('El monto recibido no cubre el pago aplicado.');
                         }
-                        if ($received > $amount) {
-                            $change = Money::subtract($received, $amount);
-                        }
+                        $change = Money::subtract($received, $amount);
                     }
 
                     $prepared[] = [
@@ -281,6 +291,8 @@ class AccountService
                     ];
                 }
 
+                $sale = $this->sales->syncForAccount($account, $totals);
+
                 $operation = PaymentOperation::query()->create([
                     'idempotency_key' => $key !== '' ? $key : ('pay-'.str_replace('-', '', (string) str()->uuid())),
                     'account_id' => $account->id,
@@ -288,10 +300,9 @@ class AccountService
                     'applied_amount' => $applied,
                 ]);
 
-                $created = collect();
                 foreach ($prepared as $item) {
-                    $created->push(Payment::query()->create([
-                        'sale_id' => null,
+                    Payment::query()->create([
+                        'sale_id' => $sale->id,
                         'account_id' => $account->id,
                         'user_id' => Auth::id(),
                         'payment_operation_id' => $operation->id,
@@ -301,10 +312,11 @@ class AccountService
                         'received_amount' => $item['received'],
                         'change_amount' => $item['change'],
                         'reference' => $item['reference'],
-                    ]));
+                    ]);
                 }
 
-                $account = $this->billing->refreshStatus($account->fresh(['allocations.orderItem', 'payments']));
+                $account = $this->billing->refreshStatus($account->fresh(['allocations.orderItem']));
+                $this->sales->closeIfPaid($sale, $account);
                 if ($account->status === AccountStatus::Paid) {
                 $this->issueReceipt($account, $user);
                     DB::afterCommit(fn () => AccountPaid::dispatch($account));
@@ -312,18 +324,46 @@ class AccountService
 
                 return $this->paymentsForOperation($operation);
             });
+        } catch (BusinessConflictException $e) {
+            throw $e;
         } catch (UniqueConstraintViolationException) {
-            $key = isset($payload['idempotency_key']) ? trim((string) $payload['idempotency_key']) : '';
-            if ($key === '') {
-                throw new BusinessConflictException('No se pudo registrar el pago.');
-            }
-            $existing = PaymentOperation::query()->where('idempotency_key', $key)->first();
-            if ($existing === null) {
-                throw new BusinessConflictException('No se pudo registrar el pago.');
+            $key = $this->idempotencyKey($payload);
+            if ($key !== '') {
+                $existing = PaymentOperation::query()->where('idempotency_key', $key)->first();
+                if ($existing !== null) {
+                    return $this->paymentsForOperation($existing);
+                }
             }
 
-            return $this->paymentsForOperation($existing);
+            $this->logPaymentFailure($accountId, $tableId, $appliedAmount, 'Unique constraint while confirming payment');
+
+            throw new BusinessConflictException('No fue posible registrar el pago. Ningún cobro fue confirmado.', 500);
+        } catch (Throwable $e) {
+            $this->logPaymentFailure($accountId, $tableId, $appliedAmount, $e->getMessage());
+
+            throw new BusinessConflictException('No fue posible registrar el pago. Ningún cobro fue confirmado.', 500);
         }
+    }
+
+    /**
+     * @param  array{lines: array<int, array<string, mixed>>, idempotency_key?: string|null, payment_request_id?: string|null}  $payload
+     */
+    private function idempotencyKey(array $payload): string
+    {
+        $key = trim((string) ($payload['idempotency_key'] ?? $payload['payment_request_id'] ?? ''));
+
+        return $key;
+    }
+
+    private function logPaymentFailure(int|string $accountId, mixed $tableId, float $amount, string $exception): void
+    {
+        Log::error('Payment confirmation failed', [
+            'account_id' => $accountId,
+            'table_id' => $tableId,
+            'user_id' => Auth::id(),
+            'amount' => $amount,
+            'exception' => $exception,
+        ]);
     }
 
     /**
