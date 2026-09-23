@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CashRegisterController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KitchenController;
@@ -131,6 +132,14 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     Route::post('/accounts/{account}/items', [AccountController::class, 'moveItem'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/pre-bill', [AccountController::class, 'preBill'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/payments', [AccountController::class, 'payments'])->middleware('permission:ventas.cobrar');
+    Route::get('/accounts/{account}/receipt', [AccountController::class, 'receipt'])->middleware('permission:ventas.cobrar');
+
+    Route::middleware('permission:ventas.cobrar')->prefix('cash-register')->group(function () {
+        Route::get('/current', [CashRegisterController::class, 'current']);
+        Route::post('/open', [CashRegisterController::class, 'open']);
+        Route::get('/closing-summary', [CashRegisterController::class, 'closingSummary']);
+        Route::post('/close', [CashRegisterController::class, 'close']);
+    });
 
     Route::post('/orders/drafts', [OrderController::class, 'draft'])->middleware('permission:comandas.crear');
     Route::patch('/orders/{order}', [OrderController::class, 'updateDraft'])->middleware('permission:comandas.modificar');
