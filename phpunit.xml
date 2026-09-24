@@ -32,5 +32,11 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="AUTH_GUARD" value="api"/>
+        <env name="JWT_ALGO" value="HS256"/>
+        <env name="JWT_SECRET" value="testing-jwt-secret-key-that-is-long-enough"/>
+        <env name="JWT_PRIVATE_KEY" value=""/>
+        <env name="JWT_PUBLIC_KEY" value=""/>
+        <env name="JWT_TTL" value="60"/>
     </php>
 </phpunit>

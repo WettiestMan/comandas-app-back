@@ -1,0 +1,39 @@
+services:
+  backend:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      APP_NAME: Comandas
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: base64:U0NSVU0tMjYtMjctMjgtQ09NQU5EQVMtREVNTw==
+      APP_URL: http://localhost:8000
+      FRONTEND_URL: http://localhost:5173
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /app/database/database.sqlite
+      JWT_SECRET: scrum-26-27-28-local-docker-secret
+      JWT_ALGO: HS256
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: sync
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/up') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    build:
+      context: ../comandas-app-front
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://localhost:8000/api
+      VITE_WS_URL: ws://localhost:8000/ws
+      VITE_USE_MOCKS: "false"
+      VITE_KITCHEN_USE_MOCKS: "false"
+    depends_on:
+      backend:
+        condition: service_healthy
