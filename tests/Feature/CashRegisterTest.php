@@ -6,12 +6,14 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Auth;
+use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 use Tests\TestCase;
 
 class CashRegisterTest extends TestCase
 {
     use RefreshDatabase;
+
+    private string $cashierToken;
 
     private function actingAsCashier(): User
     {
@@ -24,7 +26,8 @@ class CashRegisterTest extends TestCase
         ]);
         $role->permissions()->attach($permission);
         $user->roles()->attach($role);
-        $this->withToken(Auth::guard('api')->login($user));
+        $this->cashierToken = JWTAuth::fromUser($user);
+        $this->withToken($this->cashierToken);
 
         return $user;
     }
@@ -59,5 +62,9 @@ class CashRegisterTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'CLOSED')
             ->assertJsonPath('data.discrepancy', -5);
+
+        $this->withToken($this->cashierToken)
+            ->getJson('/api/auth/me')
+            ->assertOk();
     }
 }
