@@ -214,18 +214,20 @@ class AuthController extends Controller
                 case Password::ResetLinkSent:
                     return response()->json([
                         'status' => 'success',
-                        'message' => trans($status),
+                        'message' => 'Mensaje enviado, revise su correo',
                     ], 200);
                 default:
                     return response()->json([
                         'status' => 'error',
-                        'message' => trans($status),
+                        'message' => 'Ocurrió un error, inténtelo más tarde',
                     ], 400);
             }
         } catch (\Exception $ex) {
             return response()->json([
                 'status' => 'error',
-                'message' => config('app.env') === 'local' ? $ex->getMessage() : 'unknown error',
+                'message' => config('app.env') === 'local'
+                    ? $ex->getMessage()
+                    : 'Ocurrió un error, inténtelo más tarde',
             ], 500);
         }
     }
@@ -241,7 +243,7 @@ class AuthController extends Controller
         if ($validate->fails()) {
             return response()->json([
                 'success' => false,
-                'message' => 'The given data was invalid.',
+                'message' => 'Datos inválidos.',
                 'errors' => $validate->errors()->toArray(),
             ], 400);
         }
@@ -259,39 +261,14 @@ class AuthController extends Controller
         if ($status !== Password::PasswordReset) {
             return response()->json([
                 'success' => false,
-                'message' => trans($status),
+                'message' => 'Error restableciendo contraseña, intente de nuevo',
             ], 400);
         }
 
         return response()->json([
             'success' => true,
-            'message' => trans($status),
+            'message' => 'Su contraseña ha sido modificada.',
             'data' => null,
         ]);
     }
-
-    /*public function recover(Request $request): JsonResponse
-    {
-        $validate = Validator::make($request->all(), [
-            'old_password' => 'string|required',
-            'new_password' => 'string|required|min:8',
-            'confirm_password' => 'string|required|same:new_password',
-        ]);
-
-        if ($validate->fails()) {
-            return response()->json([
-                'status' => 'error',
-                'message' => $validate->errors(),
-            ]);
-        }
-
-        try {
-            if (!Hash::check(request('old_password'), Auth::user()->password)) {
-                return request()->json([
-                    'status' => 'error',
-                    'message' =>
-                ])
-            }
-        }
-    }*/
 }

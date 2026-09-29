@@ -69,6 +69,14 @@ php artisan jwt:generate-certs --force --algo=rsa --bits=4096 --sha=512
 php artisan serve
 ```
 
+- Para el restablecimiento de contraseñas, asegúrate de configurar un servicio de correo electrónico en tu archivo `.env`. Actualmente, el proyecto emplea el proveedor SMTP de Gmail para enviar correos electrónicos. Puedes configurar las variables `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` y `MAIL_ENCRYPTION` en tu archivo `.env` según tus necesidades.
+
+- El envío de correos electrónicos para el restablecimiento de contraseñas está implementado de tal manera que cargue las solicitues en cola para su posterior envío. Para procesar la cola de correos electrónicos, ejecuta el siguiente comando en una terminal separada (o en un proceso en segundo plano):
+
+```bash
+php artisan queue:work
+```
+
 ## Otros comandos
 
 Puedes utilizar pint para formatear el código. Puedes usarlo de la siguiente manera:
