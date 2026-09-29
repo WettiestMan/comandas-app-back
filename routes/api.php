@@ -129,6 +129,7 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
 
     Route::post('/accounts', [AccountController::class, 'store'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/split', [AccountController::class, 'split'])->middleware('permission:cuentas.gestionar');
+    Route::delete('/accounts/{account}', [AccountController::class, 'discard'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/items', [AccountController::class, 'moveItem'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/pre-bill', [AccountController::class, 'preBill'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/payments', [AccountController::class, 'payments'])->middleware('permission:ventas.cobrar');
