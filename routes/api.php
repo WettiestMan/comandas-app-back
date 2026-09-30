@@ -26,7 +26,9 @@ use App\Http\Middleware\CheckTokenVersion;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/refresh', [AuthController::class, 'refresh']);
+
+Route::post('/auth/refresh', [AuthController::class, 'refresh'])->name('auth.refresh');
+
 Route::post('/auth/forgot-password', [AuthController::class, 'forgot']);
 Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 
