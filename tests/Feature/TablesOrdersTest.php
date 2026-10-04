@@ -389,6 +389,54 @@ class TablesOrdersTest extends TestCase
         $this->assertDatabaseCount('order_items', 1);
     }
 
+    public function test_it_discards_a_subaccount_and_restores_its_products_to_the_general_account(): void
+    {
+        $opened = $this->openTable();
+        $orderId = $this->addDraftItem($opened);
+        $itemId = $this->postJson('/api/orders/'.$orderId.'/send')->json('data.items.0.id');
+
+        $accounts = $this->postJson('/api/accounts/'.$opened['account_id'].'/split', [
+            'strategy' => 'BY_PRODUCTS',
+            'targets' => [[
+                'name' => 'Cuenta 2',
+                'diner_count' => 1,
+                'allocations' => [[
+                    'order_item_id' => $itemId,
+                    'quantity' => 1,
+                    'amount' => 38,
+                ]],
+            ]],
+        ])->assertOk()->json('data');
+
+        $secondaryId = collect($accounts)->firstWhere('is_general', false)['id'];
+
+        $this->deleteJson('/api/accounts/'.$secondaryId)
+            ->assertOk()
+            ->assertJsonPath('data.id', (string) $opened['account_id'])
+            ->assertJsonPath('data.total', 38);
+
+        $this->assertDatabaseMissing('accounts', ['id' => $secondaryId]);
+        $this->assertDatabaseHas('account_item_allocations', [
+            'account_id' => $opened['account_id'],
+            'order_item_id' => $itemId,
+            'amount' => 38,
+        ]);
+    }
+
+    public function test_it_discards_an_empty_manually_created_account(): void
+    {
+        $opened = $this->openTable();
+        $secondaryId = $this->postJson('/api/accounts', [
+            'session_id' => $opened['session_id'],
+            'name' => 'Cuenta sin uso',
+            'diner_count' => 1,
+        ])->assertCreated()->json('data.id');
+
+        $this->deleteJson('/api/accounts/'.$secondaryId)->assertOk();
+
+        $this->assertDatabaseMissing('accounts', ['id' => $secondaryId]);
+    }
+
     public function test_it_splits_by_amount(): void
     {
         $opened = $this->openTable();

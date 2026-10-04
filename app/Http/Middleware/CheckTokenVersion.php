@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Exception;
 use Illuminate\Http\Request;
@@ -18,11 +19,11 @@ class CheckTokenVersion
     public function handle(Request $request, Closure $next): Response
     {
         try {
-            $token = JWTAuth::parseToken();
-            $payload = $token->getPayload();
-            $user = auth()->user();
+            $payload = JWTAuth::setRequest($request)->parseToken()->getPayload();
 
-            if ((int) $payload->get('token_version') !== (int) $user->token_version) {
+            $user = User::query()->find($payload->get('sub'));
+
+            if (! $user instanceof User || (int) $payload->get('token_version') !== (int) $user->token_version) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Token inválido',

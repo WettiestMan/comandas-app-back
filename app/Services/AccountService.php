@@ -105,6 +105,62 @@ class AccountService
         });
     }
 
+    public function discard(Account $account): Account
+    {
+        return DB::transaction(function () use ($account) {
+            $account = Account::query()->whereKey($account->id)->lockForUpdate()->firstOrFail();
+
+            if ($account->is_general) {
+                throw new BusinessConflictException('La cuenta general no se puede descartar.');
+            }
+            if (in_array($account->status, [AccountStatus::Paid, AccountStatus::Cancelled], true)) {
+                throw new BusinessConflictException('No se puede descartar una cuenta pagada o cancelada.');
+            }
+            if ($account->payments()->exists() || $account->sale()->exists()) {
+                throw new BusinessConflictException('No se puede descartar una cuenta que ya tiene pagos o comprobante.');
+            }
+
+            $destination = Account::query()
+                ->where('table_session_id', $account->table_session_id)
+                ->where('is_general', true)
+                ->where('id', '!=', $account->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($destination === null) {
+                throw new BusinessConflictException('No existe una cuenta general para recuperar los productos.');
+            }
+
+            $allocations = $account->allocations()->lockForUpdate()->get();
+            foreach ($allocations as $allocation) {
+                $existing = AccountItemAllocation::query()
+                    ->where('account_id', $destination->id)
+                    ->where('order_item_id', $allocation->order_item_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing === null) {
+                    $allocation->update(['account_id' => $destination->id]);
+                    continue;
+                }
+
+                $existing->update([
+                    'quantity' => round((float) $existing->quantity + (float) $allocation->quantity, 4),
+                    'amount' => Money::add((float) $existing->amount, (float) $allocation->amount),
+                ]);
+                $allocation->delete();
+            }
+
+            $destination->assignedDiners()->syncWithoutDetaching($account->assignedDiners()->pluck('diners.id'));
+            $account->assignedDiners()->detach();
+            $account->delete();
+
+            $this->billing->refreshStatus($destination);
+
+            return $destination->fresh(['session', 'assignedDiners', 'allocations.orderItem', 'payments']);
+        });
+    }
+
     public function moveItem(Account $destination, int|string $orderItemId): void
     {
         DB::transaction(function () use ($destination, $orderItemId) {
