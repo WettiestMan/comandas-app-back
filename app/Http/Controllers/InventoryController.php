@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Inventory\RegisterAdjustmentRequest;
+use App\Http\Requests\Inventory\RegisterReceiptRequest;
 use App\Http\Requests\Inventory\RegisterWasteRequest;
 use App\Http\Requests\Inventory\ReverseMovementRequest;
 use App\Models\InventoryMovement;
@@ -41,6 +43,22 @@ class InventoryController extends Controller
         $user = $request->user();
 
         return ApiResponse::success($this->inventory->registerWaste($request->validated(), $user), 'Merma registrada', 201);
+    }
+
+    public function storeReceipt(RegisterReceiptRequest $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->inventory->registerReceipt($request->validated(), $user), 'Ingreso registrado', 201);
+    }
+
+    public function storeAdjustment(RegisterAdjustmentRequest $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->inventory->registerAdjustment($request->validated(), $user), 'Ajuste registrado', 201);
     }
 
     public function reverse(ReverseMovementRequest $request, InventoryMovement $movement): JsonResponse

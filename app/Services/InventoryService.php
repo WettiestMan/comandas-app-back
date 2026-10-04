@@ -4,13 +4,17 @@ namespace App\Services;
 
 use App\Enums\InventoryMovementReason;
 use App\Enums\InventoryMovementType;
+use App\Enums\InventoryReceiptOrigin;
 use App\Exceptions\BusinessConflictException;
+use App\Http\Requests\Inventory\InventoryMovementDateRules;
+use App\Models\AdjustmentReason;
 use App\Models\Ingredient;
 use App\Models\InventoryMovement;
 use App\Models\KitchenOperation;
 use App\Models\OrderItem;
 use App\Models\Recipe;
 use App\Models\Setting;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\WarehouseStock;
 use App\Models\Waste;
@@ -19,6 +23,7 @@ use App\Support\CorrelativeCode;
 use App\Support\UnitConverter;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -78,7 +83,7 @@ class InventoryService
         $to = $this->parseDate($filters['to'] ?? null)?->endOfDay();
 
         $base = InventoryMovement::query()
-            ->with(['ingredient.unit', 'user', 'reference'])
+            ->with(['ingredient.unit', 'user', 'reference', 'supplier', 'adjustmentReason'])
             ->withExists('reversal')
             ->when(filled($filters['ingredient_id'] ?? null), fn (Builder $query) => $query->where('ingredient_id', $filters['ingredient_id']))
             ->when(filled($filters['reason'] ?? null), fn (Builder $query) => $query->where('reason', $filters['reason']))
@@ -181,6 +186,34 @@ class InventoryService
                 ])
                 ->values()
                 ->all(),
+            'adjustment_reasons' => AdjustmentReason::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get()
+                ->map(fn (AdjustmentReason $reason) => [
+                    'id' => (string) $reason->id,
+                    'code' => $reason->code,
+                    'name' => $reason->name,
+                ])
+                ->values()
+                ->all(),
+            'suppliers' => Supplier::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Supplier $supplier) => [
+                    'id' => (string) $supplier->id,
+                    'name' => $supplier->name,
+                ])
+                ->values()
+                ->all(),
+            'receipt_origins' => collect(InventoryReceiptOrigin::cases())->map(fn (InventoryReceiptOrigin $origin) => [
+                'value' => $origin->value,
+                'label' => $origin->label(),
+            ])->values()->all(),
+            'tracks_lots' => false,
+            'supports_attachments' => false,
+            'business_date' => InventoryMovementDateRules::businessToday(),
             'ingredients' => Ingredient::query()
                 ->where('is_active', true)
                 ->with('unit')
@@ -236,6 +269,133 @@ class InventoryService
             }
 
             return $this->registerStockWaste($payload, $actor, $quantity, $reason, $notes);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function registerReceipt(array $payload, User $actor): array
+    {
+        return DB::transaction(function () use ($payload, $actor) {
+            if ($existing = $this->replayMovement($payload['idempotency_key'] ?? null)) {
+                return $this->movementPayload($existing->load(['ingredient.unit', 'user', 'supplier', 'adjustmentReason']));
+            }
+
+            $quantity = UnitConverter::qty((float) $payload['quantity']);
+            if ($quantity <= 0) {
+                throw new BusinessConflictException('La cantidad recibida debe ser mayor que cero.');
+            }
+
+            $unitCost = UnitConverter::qty((float) $payload['unit_cost']);
+            if ($unitCost < 0) {
+                throw new BusinessConflictException('El costo unitario no puede ser negativo.');
+            }
+
+            $supplier = Supplier::query()->where('is_active', true)->find($payload['supplier_id'] ?? null);
+            if (! $supplier instanceof Supplier) {
+                throw new BusinessConflictException('El proveedor no es válido.');
+            }
+
+            $ingredient = Ingredient::query()->lockForUpdate()->find($payload['ingredient_id'] ?? null);
+            if (! $ingredient instanceof Ingredient || ! $ingredient->is_active) {
+                throw new BusinessConflictException('El insumo no es válido.');
+            }
+            $ingredient->load('unit');
+
+            $origin = InventoryReceiptOrigin::tryFrom((string) ($payload['origin'] ?? '')) ?? InventoryReceiptOrigin::Purchase;
+            $document = trim((string) ($payload['document_reference'] ?? ''));
+            $notes = trim((string) ($payload['notes'] ?? ''));
+            $note = $origin->label().($notes !== '' ? ' · '.$notes : '');
+
+            $created = $this->applyDelta(
+                $ingredient,
+                $quantity,
+                InventoryMovementType::In,
+                InventoryMovementReason::Receipt,
+                $actor,
+                null,
+                $note !== '' ? $note : $origin->label(),
+                $payload['idempotency_key'] ?? null,
+                null,
+                [
+                    'unit_cost' => $unitCost,
+                    'document_reference' => $document,
+                    'supplier_id' => $supplier->id,
+                    'update_average_cost' => true,
+                    'allow_negative' => false,
+                ],
+            );
+
+            return $this->movementPayload($created->load(['ingredient.unit', 'user', 'supplier', 'adjustmentReason']));
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function registerAdjustment(array $payload, User $actor): array
+    {
+        return DB::transaction(function () use ($payload, $actor) {
+            if ($existing = $this->replayMovement($payload['idempotency_key'] ?? null)) {
+                return $this->movementPayload($existing->load(['ingredient.unit', 'user', 'supplier', 'adjustmentReason']));
+            }
+
+            $reason = AdjustmentReason::query()->where('is_active', true)->find($payload['adjustment_reason_id'] ?? null);
+            if (! $reason instanceof AdjustmentReason) {
+                throw new BusinessConflictException('El motivo de ajuste no es válido.');
+            }
+
+            $ingredient = Ingredient::query()->lockForUpdate()->find($payload['ingredient_id'] ?? null);
+            if (! $ingredient instanceof Ingredient || ! $ingredient->is_active) {
+                throw new BusinessConflictException('El insumo no es válido.');
+            }
+            $ingredient->load('unit');
+
+            $current = UnitConverter::qty((float) $ingredient->stock_current);
+            $expected = UnitConverter::qty((float) ($payload['expected_stock'] ?? 0));
+            if (abs($current - $expected) > 0.00005) {
+                $unit = $ingredient->unit?->abbreviation ?? 'und';
+                throw new BusinessConflictException(
+                    "El stock cambió desde que se abrió el formulario. Stock actual: {$current} {$unit}. Revisa el conteo con el saldo actualizado.",
+                );
+            }
+
+            $counted = UnitConverter::qty((float) ($payload['counted_quantity'] ?? 0));
+            if ($counted < -0.00005) {
+                throw new BusinessConflictException('La cantidad contada no puede ser negativa.');
+            }
+
+            $delta = UnitConverter::qty($counted - $current);
+            if (abs($delta) <= 0.00005) {
+                throw new BusinessConflictException('No se requiere ajuste: la cantidad contada coincide con el stock del sistema.');
+            }
+
+            $justification = trim((string) ($payload['justification'] ?? ''));
+            if ($justification === '') {
+                throw new BusinessConflictException('La justificación es obligatoria.');
+            }
+
+            $created = $this->applyDelta(
+                $ingredient,
+                $delta,
+                InventoryMovementType::Adjustment,
+                InventoryMovementReason::Adjustment,
+                $actor,
+                null,
+                $reason->name.' · '.$justification,
+                $payload['idempotency_key'] ?? null,
+                null,
+                [
+                    'document_reference' => trim((string) ($payload['document_reference'] ?? '')),
+                    'adjustment_reason_id' => $reason->id,
+                    'allow_negative' => false,
+                ],
+            );
+
+            return $this->movementPayload($created->load(['ingredient.unit', 'user', 'supplier', 'adjustmentReason']));
         });
     }
 
@@ -473,6 +633,16 @@ class InventoryService
         return $this->wastePayload($waste->load(['ingredient.unit', 'user', 'unit', 'wasteReason', 'sourceMovement', 'orderItem.order']));
     }
 
+    /**
+     * @param  array{
+     *     unit_cost?: float,
+     *     document_reference?: string|null,
+     *     supplier_id?: int|null,
+     *     adjustment_reason_id?: int|null,
+     *     update_average_cost?: bool,
+     *     allow_negative?: bool
+     * }  $options
+     */
     private function applyDelta(
         Ingredient $ingredient,
         float $signedQty,
@@ -483,6 +653,7 @@ class InventoryService
         ?string $notes,
         ?string $idempotencyKey,
         ?int $reversedId = null,
+        array $options = [],
     ): InventoryMovement {
         if ($replay = $this->replayMovement($idempotencyKey)) {
             return $replay;
@@ -491,7 +662,9 @@ class InventoryService
         $qty = UnitConverter::qty($signedQty);
         $before = UnitConverter::qty((float) $ingredient->stock_current);
         $after = UnitConverter::qty($before + $qty);
-        $allowNegative = (bool) Setting::get('general', 'allow_negative_stock', false);
+        $allowNegative = array_key_exists('allow_negative', $options)
+            ? (bool) $options['allow_negative']
+            : (bool) Setting::get('general', 'allow_negative_stock', false);
         if ($after < -0.00005 && ! $allowNegative) {
             $unit = $ingredient->unit?->abbreviation ?? 'und';
             throw new BusinessConflictException(
@@ -499,29 +672,64 @@ class InventoryService
             );
         }
 
-        $unitCost = (float) $ingredient->average_cost;
+        $unitCost = array_key_exists('unit_cost', $options)
+            ? UnitConverter::qty((float) $options['unit_cost'])
+            : (float) $ingredient->average_cost;
+
+        if (($options['update_average_cost'] ?? false) && $qty > 0) {
+            $ingredient->average_cost = $this->weightedAverageCost($before, (float) $ingredient->average_cost, $qty, $unitCost);
+        }
+
         $ingredient->stock_current = $after;
         $ingredient->last_stock_update = now();
         $ingredient->save();
         $this->syncWarehouseStock($ingredient);
 
-        return InventoryMovement::query()->create([
-            'ingredient_id' => $ingredient->id,
-            'warehouse_id' => $ingredient->warehouse_id,
-            'type' => $type,
-            'reason' => $reason,
-            'quantity' => $qty,
-            'stock_before' => $before,
-            'stock_after' => $after,
-            'unit_cost' => $unitCost,
-            'total_cost' => UnitConverter::qty(abs($qty) * $unitCost),
-            'user_id' => $actor?->id ?? 1,
-            'reference_type' => $reference ? $reference::class : null,
-            'reference_id' => $reference->id ?? null,
-            'notes' => $notes,
-            'idempotency_key' => $idempotencyKey,
-            'reversed_movement_id' => $reversedId,
-        ]);
+        try {
+            return InventoryMovement::query()->create([
+                'ingredient_id' => $ingredient->id,
+                'warehouse_id' => $ingredient->warehouse_id,
+                'type' => $type,
+                'reason' => $reason,
+                'quantity' => $qty,
+                'stock_before' => $before,
+                'stock_after' => $after,
+                'unit_cost' => $unitCost,
+                'total_cost' => UnitConverter::qty(abs($qty) * $unitCost),
+                'user_id' => $actor?->id ?? 1,
+                'reference_type' => $reference ? $reference::class : null,
+                'reference_id' => $reference->id ?? null,
+                'notes' => $notes,
+                'document_reference' => $options['document_reference'] ?? null,
+                'supplier_id' => $options['supplier_id'] ?? null,
+                'adjustment_reason_id' => $options['adjustment_reason_id'] ?? null,
+                'idempotency_key' => $idempotencyKey,
+                'reversed_movement_id' => $reversedId,
+            ]);
+        } catch (UniqueConstraintViolationException $exception) {
+            if ($this->replayMovement($idempotencyKey)) {
+                throw new BusinessConflictException('Este movimiento ya fue registrado.');
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function weightedAverageCost(float $previousQty, float $previousCost, float $inboundQty, float $inboundCost): float
+    {
+        $previousQty = UnitConverter::qty($previousQty);
+        $inboundQty = UnitConverter::qty($inboundQty);
+        $after = UnitConverter::qty($previousQty + $inboundQty);
+
+        if ($after <= 0.00005) {
+            return UnitConverter::qty($inboundCost);
+        }
+
+        if ($previousQty <= 0.00005) {
+            return UnitConverter::qty($inboundCost);
+        }
+
+        return UnitConverter::qty((($previousQty * $previousCost) + ($inboundQty * $inboundCost)) / $after);
     }
 
     private function replayMovement(?string $key): ?InventoryMovement
@@ -639,6 +847,9 @@ class InventoryService
             'user_id' => $movement->user_id ? (string) $movement->user_id : null,
             'user_name' => $movement->user?->name,
             'document' => $this->documentOf($movement),
+            'document_reference' => $movement->document_reference,
+            'supplier_id' => $movement->supplier_id ? (string) $movement->supplier_id : null,
+            'supplier_name' => $movement->supplier?->name,
             'notes' => $movement->notes,
             'reversed_movement_id' => $movement->reversed_movement_id ? (string) $movement->reversed_movement_id : null,
             'is_reversed' => (bool) ($movement->reversal_exists ?? InventoryMovement::query()->where('reversed_movement_id', $movement->id)->exists()),
@@ -679,6 +890,20 @@ class InventoryService
 
     private function documentOf(InventoryMovement $movement): string
     {
+        if (filled($movement->document_reference)) {
+            $reason = $movement->reason instanceof InventoryMovementReason
+                ? $movement->reason
+                : InventoryMovementReason::tryFrom((string) $movement->reason);
+
+            $prefix = match ($reason) {
+                InventoryMovementReason::Receipt => 'Ingreso · ',
+                InventoryMovementReason::Adjustment => 'Ajuste · ',
+                default => '',
+            };
+
+            return $prefix.$movement->document_reference;
+        }
+
         $reference = $movement->reference;
         if ($reference instanceof KitchenOperation) {
             $item = $reference->item()->with('order')->first();

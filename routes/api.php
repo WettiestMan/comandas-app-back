@@ -173,6 +173,8 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
         Route::get('/inventory/meta', [InventoryController::class, 'meta']);
     });
     Route::post('/inventory/wastes', [InventoryController::class, 'storeWaste'])->middleware('permission:inventario.mermas');
+    Route::post('/inventory/receipts', [InventoryController::class, 'storeReceipt'])->middleware('permission:inventario.compras');
+    Route::post('/inventory/adjustments', [InventoryController::class, 'storeAdjustment'])->middleware('permission:inventario.ajustar');
     Route::post('/inventory/movements/{movement}/reverse', [InventoryController::class, 'reverse'])->middleware('permission:inventario.ajustar');
 
     Route::middleware('permission:reportes.ver')->group(function () {
