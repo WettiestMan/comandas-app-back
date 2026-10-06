@@ -26,7 +26,9 @@ use App\Http\Middleware\CheckTokenVersion;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/refresh', [AuthController::class, 'refresh']);
+
+Route::post('/auth/refresh', [AuthController::class, 'refresh'])->name('auth.refresh');
+
 Route::post('/auth/forgot-password', [AuthController::class, 'forgot']);
 Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 
@@ -129,6 +131,7 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
 
     Route::post('/accounts', [AccountController::class, 'store'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/split', [AccountController::class, 'split'])->middleware('permission:cuentas.gestionar');
+    Route::delete('/accounts/{account}', [AccountController::class, 'discard'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/items', [AccountController::class, 'moveItem'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/pre-bill', [AccountController::class, 'preBill'])->middleware('permission:cuentas.gestionar');
     Route::post('/accounts/{account}/payments', [AccountController::class, 'payments'])->middleware('permission:ventas.cobrar');
@@ -173,6 +176,8 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
         Route::get('/inventory/meta', [InventoryController::class, 'meta']);
     });
     Route::post('/inventory/wastes', [InventoryController::class, 'storeWaste'])->middleware('permission:inventario.mermas');
+    Route::post('/inventory/receipts', [InventoryController::class, 'storeReceipt'])->middleware('permission:inventario.compras');
+    Route::post('/inventory/adjustments', [InventoryController::class, 'storeAdjustment'])->middleware('permission:inventario.ajustar');
     Route::post('/inventory/movements/{movement}/reverse', [InventoryController::class, 'reverse'])->middleware('permission:inventario.ajustar');
 
     Route::middleware('permission:reportes.ver')->group(function () {

@@ -28,6 +28,9 @@ class InventoryMovement extends Model
         'reference_type',
         'reference_id',
         'notes',
+        'document_reference',
+        'supplier_id',
+        'adjustment_reason_id',
         'idempotency_key',
         'reversed_movement_id',
     ];
@@ -50,6 +53,16 @@ class InventoryMovement extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
+    }
+
+    public function adjustmentReason(): BelongsTo
+    {
+        return $this->belongsTo(AdjustmentReason::class);
     }
 
     public function reference(): MorphTo

@@ -99,8 +99,6 @@ class CashRegisterService
                 'closed_at' => now(),
             ]);
 
-            $user->increment('token_version');
-
             return $session->fresh();
         });
     }

@@ -38,6 +38,16 @@ class AccountController extends Controller
         );
     }
 
+    public function discard(Account $account): JsonResponse
+    {
+        $destination = $this->accounts->discard($account);
+
+        return ApiResponse::success(
+            (new AccountResource($destination))->resolve(),
+            'Cuenta descartada y productos recuperados',
+        );
+    }
+
     public function moveItem(MoveAccountItemRequest $request, Account $account): JsonResponse
     {
         $this->accounts->moveItem($account, $request->validated('order_item_id'));

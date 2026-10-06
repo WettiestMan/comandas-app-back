@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Restaurant;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Auth\RefreshTokenService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,7 +14,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
-use PHPOpenSourceSaver\JWTAuth\JWTGuard;
+use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
+use Symfony\Component\HttpFoundation\Cookie;
 
 class AuthController extends Controller
 {
@@ -33,8 +35,17 @@ class AuthController extends Controller
         'barra' => '/kitchen',
     ];
 
-    public function login(Request $request): JsonResponse
+    public function login(Request $request, RefreshTokenService $refreshTokens): JsonResponse
     {
+        $origin = $request->headers->get('Origin');
+        if ($origin !== null && ! $this->isTrustedOrigin($origin)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Origen no permitido',
+                'data' => null,
+            ], 403);
+        }
+
         $validate = Validator::make($request->all(), [
             'email' => 'required|string|email',
             'password' => 'required|string',
@@ -49,23 +60,8 @@ class AuthController extends Controller
             ], 400);
         }
 
-        $credentials = $request->only('email', 'password');
-
-        /**
-         * @var User|null $user
-         */
-        $user = Auth::getProvider()->retrieveByCredentials($credentials);
-        if (! $user?->is_active) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Credenciales inválidas',
-                'data' => null,
-            ], 401);
-        }
-        $user->token_version++;
-        $user->save();
-
-        $token = Auth::guard('api')->attempt($credentials);
+        $guard = Auth::guard('api');
+        $token = $guard->attempt($request->only('email', 'password'));
         if (! $token) {
             return response()->json([
                 'success' => false,
@@ -74,11 +70,27 @@ class AuthController extends Controller
             ], 401);
         }
 
-        return response()->json([
+        /** @var User|null $user */
+        $user = $guard->user();
+        if (! $user instanceof User || ! $user->is_active) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Credenciales inválidas',
+                'data' => null,
+            ], 401);
+        }
+
+        $user->increment('token_version');
+        $token = JWTAuth::fromUser($user);
+        $refreshToken = $refreshTokens->issue($user, $request->boolean('remember'));
+
+        $response = response()->json([
             'success' => true,
             'message' => 'Autenticación correcta',
             'data' => $this->buildAuthPayload($user, $token),
         ]);
+
+        return $this->withRefreshCookie($response, $refreshToken['token'], $refreshToken['remember'], $refreshToken['expires_at']);
     }
 
     public function me(): JsonResponse
@@ -160,36 +172,99 @@ class AuthController extends Controller
         return '/dashboard';
     }
 
-    public function logout(): JsonResponse
+    public function logout(Request $request, RefreshTokenService $refreshTokens): JsonResponse
     {
         Auth::logout();
+        $refreshTokens->revoke($request->cookie((string) config('auth.refresh.cookie')));
 
-        return response()->json([
+        $response = response()->json([
             'success' => true,
             'message' => 'bye!',
         ]);
+
+        return $this->withRefreshCookie($response, null);
     }
 
-    public function refresh(): JsonResponse
+    public function refresh(Request $request, RefreshTokenService $refreshTokens): JsonResponse
     {
-        /** @var JWTGuard $guard */
-        $guard = Auth::guard('api');
-        $token = $guard->refresh();
-        $user = $guard->setToken($token)->user();
-
-        if (! $user instanceof User) {
+        if (! $this->isTrustedOrigin($request->headers->get('Origin'))) {
             return response()->json([
+                'success' => false,
+                'message' => 'Origen no permitido',
+                'data' => null,
+            ], 403);
+        }
+
+        $rotated = $refreshTokens->rotate($request->cookie((string) config('auth.refresh.cookie')));
+
+        if ($rotated === null) {
+            $response = response()->json([
                 'success' => false,
                 'message' => 'Token inválido',
                 'data' => null,
             ], 401);
+
+            return $this->withRefreshCookie($response, null);
         }
 
-        return response()->json([
+        $token = JWTAuth::fromUser($rotated['user']);
+        $response = response()->json([
             'success' => true,
             'message' => 'OK',
-            'data' => $this->buildAuthPayload($user, $token),
+            'data' => $this->buildAuthPayload($rotated['user'], $token),
         ]);
+
+        return $this->withRefreshCookie($response, $rotated['token'], $rotated['remember'], $rotated['expires_at']);
+    }
+
+    private function isTrustedOrigin(?string $origin): bool
+    {
+        $requestOrigin = is_string($origin) ? parse_url($origin) : false;
+        $frontendOrigin = parse_url((string) config('app.frontend_url'));
+
+        if (
+            ! is_array($requestOrigin)
+            || ! is_array($frontendOrigin)
+            || ! isset($requestOrigin['scheme'], $requestOrigin['host'], $frontendOrigin['scheme'], $frontendOrigin['host'])
+        ) {
+            return false;
+        }
+
+        $normalize = static function (array $parts): string {
+            $scheme = strtolower($parts['scheme']);
+            $host = strtolower($parts['host']);
+            $port = $parts['port'] ?? match ($scheme) {
+                'http' => 80,
+                'https' => 443,
+                default => null,
+            };
+
+            return $scheme.'://'.$host.($port === null ? '' : ':'.$port);
+        };
+
+        return hash_equals($normalize($frontendOrigin), $normalize($requestOrigin));
+    }
+
+    private function withRefreshCookie(
+        JsonResponse $response,
+        ?string $value,
+        bool $remember = false,
+        ?\DateTimeInterface $expiresAt = null,
+    ): JsonResponse {
+        $expires = $value === null ? now()->subYear() : ($remember ? $expiresAt : 0);
+        $cookie = Cookie::create(
+            (string) config('auth.refresh.cookie'),
+            $value,
+            $expires,
+            (string) config('auth.refresh.cookie_path'),
+            null,
+            (bool) config('auth.refresh.cookie_secure'),
+            true,
+            false,
+            (string) config('auth.refresh.cookie_same_site'),
+        );
+
+        return $response->withCookie($cookie);
     }
 
     public function forgot(Request $request): JsonResponse

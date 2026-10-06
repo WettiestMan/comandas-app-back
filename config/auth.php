@@ -48,6 +48,16 @@ return [
         ],
     ],
 
+    'refresh' => [
+        'cookie' => env('AUTH_REFRESH_COOKIE', 'refresh_token'),
+        'cookie_path' => env('AUTH_REFRESH_COOKIE_PATH', '/api/auth'),
+        'cookie_secure' => (bool) env('AUTH_REFRESH_COOKIE_SECURE', true),
+        'cookie_same_site' => env('AUTH_REFRESH_COOKIE_SAME_SITE', 'strict'),
+        'session_ttl' => (int) env('AUTH_REFRESH_SESSION_TTL', 20160),
+        'remember_ttl' => (int) env('AUTH_REMEMBER_REFRESH_TTL', 43200),
+        'remember_absolute_ttl' => (int) env('AUTH_REMEMBER_ABSOLUTE_TTL', 129600),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | User Providers
