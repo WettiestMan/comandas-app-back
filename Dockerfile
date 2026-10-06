@@ -4,8 +4,8 @@ COPY composer.json composer.lock ./
 RUN composer install --no-interaction --prefer-dist --no-scripts
 
 FROM php:8.4-cli
-RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev \
-    && docker-php-ext-install pdo_sqlite \
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev libpq-dev \
+    && docker-php-ext-install pdo_sqlite pdo_pgsql pgsql \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=vendor /app/vendor ./vendor
