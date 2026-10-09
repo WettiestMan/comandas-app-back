@@ -54,7 +54,7 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
-    'frontend_url' => env('FRONTEND_URL', 'https://comandas-app-front-production.up.railway.app'),
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost'),
 
     /*
     |--------------------------------------------------------------------------

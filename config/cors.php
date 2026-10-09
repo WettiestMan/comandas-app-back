@@ -21,7 +21,7 @@ return [
 
     'allowed_methods' => ['POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 
-    'allowed_origins' => ['https://comandas-app-front-production.up.railway.app'],
+    'allowed_origins' => [config('app.frontend_url')],
 
     'allowed_origins_patterns' => [],
 
