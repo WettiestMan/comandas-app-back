@@ -6,6 +6,7 @@ use App\Enums\AccountStatus;
 use App\Enums\OrderItemStatus;
 use App\Enums\SaleStatus;
 use App\Models\Account;
+use App\Models\CashSession;
 use App\Models\Payment;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -67,7 +68,7 @@ class SaleService
     /**
      * @param  array{subtotal: float, tax_amount: float, total: float}  $totals
      */
-    public function syncForAccount(Account $account, array $totals): Sale
+    public function syncForAccount(Account $account, array $totals, CashSession $cashSession): Sale
     {
         $sale = Sale::query()
             ->where('account_id', $account->id)
@@ -79,6 +80,7 @@ class SaleService
                 'account_id' => $account->id,
                 'table_session_id' => $account->table_session_id,
                 'user_id' => Auth::id(),
+                'cash_session_id' => $cashSession->id,
                 'sale_number' => $this->nextNumber(),
                 'subtotal' => $totals['subtotal'],
                 'tax_amount' => $totals['tax_amount'],
@@ -119,7 +121,7 @@ class SaleService
         return $sale;
     }
 
-    public function nextNumber(string $serie = self::DEFAULT_SERIE): string
+    public function nextNumber(string $serie = self::DEFAULT_SERIE, int $padding = 6): string
     {
         $sequence = SaleSequence::query()
             ->where('serie', $serie)
@@ -144,7 +146,7 @@ class SaleService
 
         $sequence->increment('current_number');
 
-        return $sequence->serie.'-'.str_pad((string) $sequence->current_number, 6, '0', STR_PAD_LEFT);
+        return $sequence->serie.'-'.str_pad((string) $sequence->current_number, $padding, '0', STR_PAD_LEFT);
     }
 
     private function backfillAccount(Account $account): bool

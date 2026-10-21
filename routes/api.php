@@ -137,6 +137,11 @@ Route::middleware(['auth:api', CheckTokenVersion::class])->group(function () {
     Route::post('/accounts/{account}/payments', [AccountController::class, 'payments'])->middleware('permission:ventas.cobrar');
     Route::get('/accounts/{account}/receipt', [AccountController::class, 'receipt'])->middleware('permission:ventas.cobrar');
 
+    Route::middleware('admin-access')->prefix('cash-register')->group(function () {
+        Route::get('/sessions', [CashRegisterController::class, 'index']);
+        Route::get('/sessions/{sessionId}', [CashRegisterController::class, 'show']);
+    });
+
     Route::middleware('permission:ventas.cobrar')->prefix('cash-register')->group(function () {
         Route::get('/current', [CashRegisterController::class, 'current']);
         Route::post('/open', [CashRegisterController::class, 'open']);
