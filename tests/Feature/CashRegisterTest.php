@@ -139,6 +139,7 @@ class CashRegisterTest extends TestCase
         ]))
             ->assertOk()
             ->assertJsonPath('data.data.0.id', (string) $latestMatchingSession->id)
+            ->assertJsonPath('data.data.0.username', $cashier->name)
             ->assertJsonPath('data.meta.total', 2)
             ->assertJsonPath('data.meta.per_page', 1)
             ->assertJsonPath('data.meta.last_page', 2);
@@ -153,14 +154,16 @@ class CashRegisterTest extends TestCase
         $user->roles()->attach($role);
         $this->withToken(JWTAuth::fromUser($user));
 
-        $session = CashSession::factory()->create(['status' => 'CLOSED']);
+        $session = CashSession::factory()->for($user)->create(['status' => 'CLOSED']);
 
         $this->getJson('/api/cash-register/sessions?cashier_id='.$session->user_id)
             ->assertOk()
-            ->assertJsonPath('data.data.0.id', (string) $session->id);
+            ->assertJsonPath('data.data.0.id', (string) $session->id)
+            ->assertJsonPath('data.data.0.username', $user->name);
 
         $this->getJson('/api/cash-register/sessions/'.$session->id)
             ->assertOk()
-            ->assertJsonPath('data.id', (string) $session->id);
+            ->assertJsonPath('data.id', (string) $session->id)
+            ->assertJsonPath('data.username', $user->name);
     }
 }

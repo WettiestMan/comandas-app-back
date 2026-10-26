@@ -108,6 +108,7 @@ class CashRegisterService
     public function closedSessions(ClosedCashSessionsRequest $meta): array
     {
         $query = CashSession::query()
+            ->with('user:id,name')
             ->where('status', 'CLOSED')
             ->latest('opened_at');
 
@@ -127,6 +128,8 @@ class CashRegisterService
             $query->where('discrepancy', '!=', 0);
         }
 
+        $query->orderByDesc('closed_at');
+
         $perPage = (int) ($meta['per_page'] ?? 10);
         $page = (int) ($meta['page'] ?? 1);
 
@@ -134,7 +137,10 @@ class CashRegisterService
         $sessions = $query->forPage($page, $perPage)->get();
 
         return [
-            'data' => $sessions->map(fn (CashSession $session) => $this->serialize($session))->all(),
+            'data' => $sessions->map(fn (CashSession $session) => [
+                ...$this->serialize($session),
+                'username' => $session->user?->name,
+            ])->all(),
             'meta' => [
                 'total' => $total,
                 'per_page' => $perPage,
@@ -148,6 +154,7 @@ class CashRegisterService
     {
         $session = CashSession::query()
             ->with([
+                'user:id,name',
                 'sales.payments.paymentMethod',
                 'sales.payments.operation',
             ])
@@ -159,6 +166,7 @@ class CashRegisterService
 
         return [
             ...$this->serialize($session),
+            'username' => $session->user?->name,
             'sales' => $session->sales,
         ];
     }
