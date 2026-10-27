@@ -17,7 +17,7 @@ class ClosedCashSessionsRequest extends FormRequest
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
             'cashier_id' => ['nullable', 'integer', 'exists:users,id'],
-            'differences_only' => ['nullable', 'boolean'],
+            'differences_only' => ['nullable', 'string'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
         ];
