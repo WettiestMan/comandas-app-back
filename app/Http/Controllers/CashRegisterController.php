@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Cash\CloseCashSessionRequest;
+use App\Http\Requests\Cash\ClosedCashSessionsRequest;
 use App\Http\Requests\Cash\OpenCashSessionRequest;
 use App\Models\User;
 use App\Services\CashRegisterService;
@@ -20,6 +21,21 @@ class CashRegisterController extends Controller
         $session = $this->cashRegister->current($user);
 
         return ApiResponse::success($session ? $this->cashRegister->serialize($session) : null);
+    }
+
+    public function index(ClosedCashSessionsRequest $request): JsonResponse
+    {
+        return ApiResponse::success($this->cashRegister->closedSessions($request));
+    }
+
+    public function show(int $sessionId): JsonResponse
+    {
+        $session = $this->cashRegister->findById($sessionId);
+        if ($session === null) {
+            return ApiResponse::error('Turno no encontrado.', 404);
+        }
+
+        return ApiResponse::success($session);
     }
 
     public function open(OpenCashSessionRequest $request): JsonResponse

@@ -86,4 +86,29 @@ class User extends Authenticatable implements CanResetPasswordContract, JWTSubje
 
         return false;
     }
+
+    public function hasAdministrativeAccess(): bool
+    {
+        $this->loadMissing('roles.permissions');
+
+        if ($this->hasRole('admin')) {
+            return true;
+        }
+
+        $permissionIds = Permission::query()->pluck('id')->all();
+        if ($permissionIds === []) {
+            return false;
+        }
+
+        foreach ($this->roles as $role) {
+            $rolePermissionIds = $role->permissions->modelKeys();
+
+            if (count($rolePermissionIds) === count($permissionIds)
+                && array_diff($permissionIds, $rolePermissionIds) === []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

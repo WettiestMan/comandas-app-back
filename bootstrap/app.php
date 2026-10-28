@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\BusinessConflictException;
+use App\Http\Middleware\EnsureUserHasAdministrativeAccess;
 use App\Http\Middleware\EnsureUserHasPermission;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -27,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
+            'admin-access' => EnsureUserHasAdministrativeAccess::class,
             'permission' => EnsureUserHasPermission::class,
         ]);
     })
