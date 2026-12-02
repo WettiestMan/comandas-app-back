@@ -29,8 +29,18 @@ jobs:
         run: composer install
       
       - name: Run tests
-        run: ./vendor/bin/phpunit --testdox
+        run: ./vendor/bin/phpunit --debug --display-all-issues --log-events-verbose-text=phpunit-events.log --log-junit=phpunit-junit.xml --testdox-text=phpunit-testdox.txt
         env:
           APP_KEY: ${{ secrets.TEST_APP_KEY }}
           JWT_SECRET: ${{ secrets.TEST_JWT_KEY }}
           FRONTEND_URL: http://localhost:5173
+
+      - name: Upload PHPUnit logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phpunit-logs
+          path: |
+            phpunit-events.log
+            phpunit-junit.xml
+            phpunit-testdox.txt
