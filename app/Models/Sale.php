@@ -16,6 +16,7 @@ class Sale extends Model
         'account_id',
         'table_session_id',
         'user_id',
+        'cash_session_id',
         'sale_number',
         'receipt_type',
         'subtotal',
@@ -52,6 +53,11 @@ class Sale extends Model
     public function cashier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function cashSession(): BelongsTo
+    {
+        return $this->belongsTo(CashSession::class, 'cash_session_id');
     }
 
     public function items(): HasMany

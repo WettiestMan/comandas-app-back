@@ -1,0 +1,36 @@
+name:
+  Run Tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5.12'
+          tools: composer:v2.10
+          extensions: pdo_sqlite, sqlite3
+          coverage: none
+      
+      - name: Check PHP version
+        run: php -v
+
+      - name: Install dependencies
+        run: composer install
+      
+      - name: Run tests
+        run: ./vendor/bin/phpunit --testdox --colors=always
+        env:
+          APP_KEY: ${{ secrets.TEST_APP_KEY }}
+          JWT_SECRET: ${{ secrets.TEST_JWT_KEY }}
+          FRONTEND_URL: http://localhost:5173

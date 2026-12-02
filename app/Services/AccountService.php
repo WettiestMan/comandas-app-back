@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AccountStatus;
 use App\Enums\OrderItemStatus;
+use App\Enums\SaleStatus;
 use App\Enums\SplitStrategy;
 use App\Enums\TableSessionStatus;
 use App\Enums\TableStatus;
@@ -11,14 +12,15 @@ use App\Events\AccountPaid;
 use App\Exceptions\BusinessConflictException;
 use App\Models\Account;
 use App\Models\AccountItemAllocation;
+use App\Models\CashSession;
 use App\Models\Diner;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\PaymentMethod;
+use App\Models\PaymentOperation;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\Setting;
-use App\Models\PaymentOperation;
 use App\Models\TableSession;
 use App\Models\User;
 use App\Support\Money;
@@ -141,6 +143,7 @@ class AccountService
 
                 if ($existing === null) {
                     $allocation->update(['account_id' => $destination->id]);
+
                     continue;
                 }
 
@@ -273,9 +276,9 @@ class AccountService
 
         try {
             return DB::transaction(function () use ($account, $payload) {
-            /** @var User $user */
-            $user = auth('api')->user();
-            $this->cashRegister->requireOpen($user);
+                /** @var User $user */
+                $user = auth('api')->user();
+                $cashSession = $this->cashRegister->requireOpen($user);
 
                 $account = Account::query()->whereKey($account->id)->lockForUpdate()->firstOrFail();
                 $key = $this->idempotencyKey($payload);
@@ -347,7 +350,7 @@ class AccountService
                     ];
                 }
 
-                $sale = $this->sales->syncForAccount($account, $totals);
+                $sale = $this->sales->syncForAccount($account, $totals, $cashSession);
 
                 $operation = PaymentOperation::query()->create([
                     'idempotency_key' => $key !== '' ? $key : ('pay-'.str_replace('-', '', (string) str()->uuid())),
@@ -374,7 +377,7 @@ class AccountService
                 $account = $this->billing->refreshStatus($account->fresh(['allocations.orderItem']));
                 $this->sales->closeIfPaid($sale, $account);
                 if ($account->status === AccountStatus::Paid) {
-                $this->issueReceipt($account, $user);
+                    $this->issueReceipt($account, $user, $cashSession);
                     DB::afterCommit(fn () => AccountPaid::dispatch($account));
                 }
 
@@ -434,7 +437,7 @@ class AccountService
             ->get();
     }
 
-    private function issueReceipt(Account $account, User $user): Sale
+    private function issueReceipt(Account $account, User $user, CashSession $cashSession): Sale
     {
         $existing = Sale::query()->where('account_id', $account->id)->first();
         if ($existing !== null) {
@@ -444,18 +447,18 @@ class AccountService
         $account->loadMissing(['session', 'allocations.orderItem', 'payments']);
         $totals = $this->billing->totalsFor($account);
         $prefix = (string) Setting::get('billing', 'invoice_prefix', 'B001');
-        $sequence = Sale::query()->lockForUpdate()->count() + 1;
         $sale = Sale::query()->create([
             'account_id' => $account->id,
             'table_session_id' => $account->table_session_id,
             'user_id' => $user->id,
-            'sale_number' => sprintf('%s-%08d', $prefix, $sequence),
+            'cash_session_id' => $cashSession->id,
+            'sale_number' => $this->sales->nextNumber($prefix, 8),
             'receipt_type' => 'BOLETA',
             'subtotal' => $totals['subtotal'],
             'tax_amount' => $totals['tax_amount'],
             'discount_amount' => 0,
             'total' => $totals['total'],
-            'status' => \App\Enums\SaleStatus::Closed,
+            'status' => SaleStatus::Closed,
             'closed_at' => now(),
             'issued_at' => now(),
         ]);

@@ -63,11 +63,14 @@ class ConfirmPaymentTest extends TestCase
     }
 
     /**
-     * @return array{table_id: string, session_id: string, account_id: string}
+     * @return array{table_id: string, session_id: string, account_id: string, cash_session_id: string}
      */
     private function openTable(): array
     {
         $this->actingAsOperator();
+        $cashSessionId = (string) $this->postJson('/api/cash-register/open', [
+            'opening_amount' => 100,
+        ])->assertCreated()->json('data.id');
         $table = Table::factory()->create(['capacity' => 4]);
         $waiter = User::factory()->create();
         $response = $this->postJson('/api/tables/'.$table->id.'/open', [
@@ -79,6 +82,7 @@ class ConfirmPaymentTest extends TestCase
             'table_id' => $response['table']['id'],
             'session_id' => $response['session']['id'],
             'account_id' => $response['accounts'][0]['id'],
+            'cash_session_id' => $cashSessionId,
         ];
     }
 
@@ -107,7 +111,7 @@ class ConfirmPaymentTest extends TestCase
     }
 
     /**
-     * @return array{table_id: string, session_id: string, account_id: string, cash: PaymentMethod, pending: float}
+     * @return array{table_id: string, session_id: string, account_id: string, cash_session_id: string, cash: PaymentMethod, pending: float}
      */
     private function readyAccount(float $price = 42): array
     {
@@ -168,11 +172,18 @@ class ConfirmPaymentTest extends TestCase
         $this->assertDatabaseCount('sales', 1);
         $this->assertDatabaseHas('sales', [
             'account_id' => $ready['account_id'],
+            'cash_session_id' => $ready['cash_session_id'],
             'sale_number' => 'V001-000001',
             'status' => SaleStatus::Closed->value,
             'total' => 42,
         ]);
         $this->assertSame(1, SaleSequence::query()->where('serie', 'V001')->value('current_number'));
+
+        $this->getJson('/api/cash-register/sessions/'.$ready['cash_session_id'])
+            ->assertOk()
+            ->assertJsonPath('data.id', $ready['cash_session_id'])
+            ->assertJsonCount(1, 'data.sales')
+            ->assertJsonPath('data.sales.0.sale_number', 'V001-000001');
     }
 
     public function test_partial_payment_leaves_remaining_balance(): void
