@@ -30,3 +30,6 @@ jobs:
       
       - name: Run tests
         run: ./vendor/bin/phpunit --testdox
+        env:
+          APP_KEY: ${{ secrets.TEST_APP_KEY }}
+          JWT_SECRET: ${{ secrets.TEST_JWT_KEY }}

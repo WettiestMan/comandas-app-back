@@ -88,6 +88,7 @@ class BusinessReportTest extends TestCase
     private function openTable(): array
     {
         $this->actingAsReporter();
+        $this->postJson('/api/cash-register/open', ['opening_amount' => 100])->assertCreated();
         $table = \App\Models\Table::factory()->create(['capacity' => 4]);
         $waiter = User::factory()->create();
         $response = $this->postJson('/api/tables/'.$table->id.'/open', [
