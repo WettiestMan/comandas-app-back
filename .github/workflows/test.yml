@@ -29,7 +29,8 @@ jobs:
         run: composer install
       
       - name: Run tests
-        run: ./vendor/bin/phpunit --testdox
+        run: ./vendor/bin/phpunit --testdox --colors=always
         env:
           APP_KEY: ${{ secrets.TEST_APP_KEY }}
           JWT_SECRET: ${{ secrets.TEST_JWT_KEY }}
+          FRONTEND_URL: http://localhost:5173
