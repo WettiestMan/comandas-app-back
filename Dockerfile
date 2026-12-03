@@ -28,4 +28,6 @@ RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framewor
 
 EXPOSE 8000
 
+# Apache master needs to run as root for its configuration. It will
+# spawn child processes that will run as www-data, so we don't need to change the user here (I believe).
 CMD ["sh", "-c", "php artisan optimize && exec apache2-foreground"]
