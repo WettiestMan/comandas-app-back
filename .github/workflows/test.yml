@@ -3,6 +3,7 @@ name:
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened]
   push:
     branches:
       - main
@@ -10,9 +11,14 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
 
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
@@ -20,7 +26,7 @@ jobs:
           php-version: '8.5.12'
           tools: composer:v2.10
           extensions: pdo_sqlite, sqlite3
-          coverage: none
+          coverage: xdebug
       
       - name: Check PHP version
         run: php -v
@@ -29,8 +35,29 @@ jobs:
         run: composer install
       
       - name: Run tests
-        run: ./vendor/bin/phpunit --testdox --colors=always
+        run: ./vendor/bin/phpunit --testdox --colors=always --coverage-clover=coverage.xml --log-junit=test-results.xml
         env:
           APP_KEY: ${{ secrets.TEST_APP_KEY }}
           JWT_SECRET: ${{ secrets.TEST_JWT_KEY }}
-          FRONTEND_URL: http://localhost:5173
+      
+      - name: Cache SonarQube packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+
+      - name: Login to SonarQube using secretless authentication
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+        id: auth
+
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          args: >
+            -Dsonar.organization=${{ steps.auth.outputs.organization }}
+            -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
+            -Dsonar.sources=app,bootstrap,config,database,resources,routes
+            -Dsonar.tests=tests
+            -Dsonar.php.coverage.reportPaths=coverage.xml
+            -Dsonar.php.tests.reportPaths=test-results.xml
