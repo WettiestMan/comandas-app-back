@@ -220,7 +220,7 @@ class AuthController extends Controller
     private function isTrustedOrigin(?string $origin): bool
     {
         $requestOrigin = is_string($origin) ? parse_url($origin) : false;
-        $frontendOrigin = parse_url((string) 'https://comandas-app-front-production.up.railway.app');
+        $frontendOrigin = parse_url((string) config('app.frontend_url'));
 
         if (
             ! is_array($requestOrigin)
