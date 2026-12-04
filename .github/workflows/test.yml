@@ -57,6 +57,7 @@ jobs:
           args: >
             -Dsonar.organization=${{ steps.auth.outputs.organization }}
             -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
+            -Dsonar.sources=app,bootstrap,config,database,resources,routes
             -Dsonar.tests=tests
             -Dsonar.php.coverage.reportPaths=coverage.xml
             -Dsonar.php.tests.reportPaths=test-results.xml
